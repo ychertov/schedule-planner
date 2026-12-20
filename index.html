@@ -63,7 +63,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // LOGIC START
 // Bedtime = wake + target awake time + actual nap time. The last window absorbs any drift
 // in windows 1 and 2, held between 3:30 and 4:15. Earliest bedtime 5:30 pm.
-var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:75}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:90}};
+var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 210, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
