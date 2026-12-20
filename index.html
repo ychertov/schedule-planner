@@ -1,359 +1,56 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Schedule Planner</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-</head><body>
 <style>
-/* Layout: one narrow column. Wake-time input on top drives a timeline, then contingencies and assumptions. */
-:root{
-  --bg:#EEF2F5; --surface:#FFFFFF; --ink:#13202B; --muted:#56677A; --line:#D3DCE3;
-  --sleep:#1D6F8C; --sleep-soft:#D7EAF1; --flag:#A85A00; --flag-soft:#F8E7D0; --good:#25724A;
-  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0D1317; --surface:#151D23; --ink:#E7EEF3; --muted:#93A4B1; --line:#27343D;
-    --sleep:#62B5D4; --sleep-soft:#183846; --flag:#E5A24C; --flag-soft:#3A2A14; --good:#6FC48E; color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0D1317; --surface:#151D23; --ink:#E7EEF3; --muted:#93A4B1; --line:#27343D;
-  --sleep:#62B5D4; --sleep-soft:#183846; --flag:#E5A24C; --flag-soft:#3A2A14; --good:#6FC48E; color-scheme:dark;
-}
+:root{--bg:#fbfaf7;--ink:#1d1c1a;--mute:#6f6b64;--line:#e6e2da;--card:#fff;--accent:#2f5d8a;--warn:#9a5b12}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151514;--ink:#ecebe7;--mute:#9a968e;--line:#2c2b29;--card:#1d1d1b;--accent:#8db4dd;--warn:#e0a458}}
+:root[data-theme="dark"]{--bg:#151514;--ink:#ecebe7;--mute:#9a968e;--line:#2c2b29;--card:#1d1d1b;--accent:#8db4dd;--warn:#e0a458}
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5;
-  padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-main{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-h1{font-size:1.6rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600}
-h2{font-size:1.05rem;margin:0 0 10px;font-weight:600;letter-spacing:.01em}
-p{margin:0}
-.sub{color:var(--muted);font-size:.92rem}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
-.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.lab{display:flex;justify-content:space-between;gap:8px}
-label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
-input[type=time],select{font:inherit;font-family:var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
-input[type=range]{width:100%;accent-color:var(--sleep);min-height:32px}
-input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--sleep);outline-offset:2px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.chip{font:inherit;font-family:var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer}
-.chip[aria-pressed=true]{background:var(--sleep);color:var(--bg);border-color:var(--sleep)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
-.grid>*{min-width:0}
-.val{font-family:var(--mono);font-size:.85rem;color:var(--ink)}
-.badge{display:inline-block;font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:4px;background:var(--sleep-soft);color:var(--sleep)}
-.badge.rec{background:var(--flag-soft);color:var(--flag)}
-.callout{border-left:3px solid var(--sleep);padding:4px 0 4px 12px;margin-top:12px}
-.callout.rec{border-color:var(--flag)}
-.callout strong{display:block}
-.strip{position:relative;height:30px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:6px 0 2px}
-.seg{position:absolute;top:0;bottom:0}
-.seg.nap{background:var(--sleep)}
-.seg.cat{background:var(--flag)}
-.seg.night{background:var(--sleep-soft)}
-.axis{position:relative;height:18px;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
-.axis span{position:absolute;transform:translateX(-50%)}
-.rows{display:flex;flex-direction:column;margin-top:14px}
-.row{display:grid;grid-template-columns:minmax(120px,150px) 1fr;gap:4px 14px;padding:12px 0;border-top:1px solid var(--line)}
-.row:first-child{border-top:0}
-.row>*{min-width:0}
-.t{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:500}
-.t small{display:block;color:var(--muted);font-weight:400;font-size:.78rem}
-.what b{font-weight:600}
-.what .n{color:var(--muted);font-size:.9rem}
-.what .win{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
-.row.nap .t{color:var(--sleep)}
-.row.cat .t,.row.bed .t{color:var(--flag)}
-.row.bed .t{color:var(--ink)}
-.warn{background:var(--flag-soft);color:var(--ink);border-radius:6px;padding:8px 12px;font-size:.9rem;margin-top:10px}
-.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
-.win-t{border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-width:0}
-.win-t .k{font-size:.78rem;color:var(--muted)}
-.win-t .v{font-family:var(--mono);font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums}
-.win-t .s{font-size:.78rem;color:var(--muted)}
-.h3{font-size:.9rem;margin:16px 0 8px;font-weight:600}
-.recl{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px}
-.dl{margin:6px 0 0;padding-left:18px;font-size:.92rem}
-.tot{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:6px;font-size:.88rem;color:var(--muted)}
-details{border-top:1px solid var(--line);padding:2px 0}
-details:first-of-type{border-top:0}
-summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none;display:flex;gap:10px;align-items:baseline;min-height:44px}
-summary::-webkit-details-marker{display:none}
-summary::before{content:'+';font-family:var(--mono);color:var(--muted);width:1ch;flex:none}
-details[open] summary::before{content:'\2013'}
-details .body{padding:0 0 14px 22px;color:var(--ink);font-size:.95rem;display:flex;flex-direction:column;gap:8px}
-details ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
-.tbl{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:500;font-size:.8rem}
-.tag{font-size:.75rem;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap}
-.tag.data{background:var(--sleep-soft);color:var(--sleep)}
-.tag.judg{background:var(--flag-soft);color:var(--flag)}
-.foot{font-size:.8rem;color:var(--muted)}
-@media (max-width:480px){.row{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:no-preference){.seg{transition:left .15s,width .15s}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:28px 16px 48px}
+.label{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 4px}
+h1{font-size:44px;line-height:1.05;margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+h1 small{font-size:18px;font-weight:500;color:var(--mute);white-space:nowrap}
+.what{font-size:18px;margin:6px 0 0}
+.note{font-size:14px;color:var(--warn);margin:10px 0 0}
+ol{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
+li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+li.win{color:var(--mute);font-size:14px;padding:6px 0 6px 14px}
+li.done{color:var(--mute)}
+li.next{font-weight:700;color:var(--accent)}
+li span:last-child{text-align:right}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:36px 0 8px;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.full{grid-column:1/-1}
+label{display:block;font-size:14px;color:var(--mute)}
+input{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px}
+button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);background:none;border:1px solid var(--line);border-radius:8px;min-height:44px}
 </style>
-
+</head>
+<body>
 <main>
-  <header>
-    <h1 id="h1">Schedule Planner</h1>
-    <p class="sub">Enter her wake time first. That saves the recommendation for the day. Then log naps as they happen. Everything is saved on this device for today.</p>
-  </header>
+  <p class="label" id="lbl">Next sleep</p>
+  <h1 id="next">Enter wake time</h1>
+  <p class="what" id="what"></p>
+  <p class="note" id="note" hidden></p>
+  <ol id="day"></ol>
 
-  <section class="panel" aria-labelledby="h-rec">
-    <h2 id="h-rec">Today's recommendation</h2>
-    <div id="rec"></div>
-    <div class="chips"><button type="button" class="chip" id="resave">Save current plan as original</button><button type="button" class="chip" id="clear">Clear today</button></div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-wake">
-    <h2 id="h-wake">1. Wake-up</h2>
-    <div class="grid">
-      <div>
-        <label for="wake">Time she woke and stayed awake (even if she lay awake in the dark)</label>
-        <input type="time" id="wake" value="05:00">
-      </div>
-      <div>
-        <label for="bedlast">Last night asleep at</label>
-        <input type="time" id="bedlast" value="18:23">
-      </div>
-      <div>
-        <label for="mode">Day type</label>
-        <select id="mode">
-          <option value="auto">Auto (from wake time)</option>
-          <option value="normal">Normal day</option>
-          <option value="recovery">Recovery day (short night)</option>
-        </select>
-      </div>
-      <div>
-        <label for="start">Official day start (lights up, you get her)</label>
-        <select id="start"><option value="05:30">5:30 am (current step)</option><option value="05:45">5:45 am</option><option value="06:00">6:00 am</option></select>
-      </div>
-    </div>
-    <div class="chips" id="chips" role="group" aria-label="Quick wake times"></div>
-    <div id="wakeinfo"></div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-pre" id="pre">
-    <h2 id="h-pre">Before the day start: when you check in</h2>
-    <p class="sub" id="gapline"></p>
-    <details open>
-      <summary>When you go in</summary>
-      <div class="body">
-        <ul>
-          <li>Check, do not engage. Dim light, quiet voice, a short phrase. Check the diaper, temperature, and whether she seems hurt or unwell (teething and illness lined up with failed naps).</li>
-          <li>Settle her in the crib awake: a pat or a shush, then leave. Pick her up only if she is really upset, and put her back down once she calms.</li>
-          <li>Calm: leave her alone. Fussing: check back every 10 to 15 minutes and repeat. Crying hard: go in sooner and comfort her.</li>
-        </ul>
-      </div>
-    </details>
-    <details>
-      <summary>What to avoid before the day start</summary>
-      <div class="body">
-        <ul>
-          <li>Bright lights, play, screens, or leaving the room as if the day had started.</li>
-          <li>A full feed, unless she seems hungry. A feed at 5:00 can teach her that waking means a bottle.</li>
-        </ul>
-      </div>
-    </details>
-    <details>
-      <summary>If she falls back asleep</summary>
-      <div class="body">
-        <ul>
-          <li>Let her sleep. Her wake time is whenever she wakes next, and the windows count from that real wake. Enter the later time above.</li>
-          <li>If she is still asleep at the day start, wake her only if letting her sleep would push nap 1 past the 4:00 real-wake cap.</li>
-        </ul>
-      </div>
-    </details>
-    <details>
-      <summary>If she is awake and calm at the day start</summary>
-      <div class="body">
-        <p>Start the day: diaper change, lights up, feed, play. Nap 1 runs from the current day-start step, never more than 4:00 after her real wake.</p>
-      </div>
-    </details>
-    <details>
-      <summary>If she is upset the whole time</summary>
-      <div class="body">
-        <p>Do not leave her to cry for the full gap just to hit the target. Start the day early for a few days and stretch the step later. A 15 minute shift every 3 to 4 days is enough (see section 5).</p>
-      </div>
-    </details>
-    <p class="foot" style="margin-top:10px">General sleep-coaching practice, not drawn from her data. Her log has no record of how she is at these wakes, so how long she is left alone is your call.</p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-adj">
-    <h2 id="h-adj">2. Log and adjust as the day goes</h2>
-    <div class="grid">
-      <div><label for="n1" class="lab"><span>Nap 1 length</span><span class="val" id="n1v"></span></label><input type="range" id="n1" min="0" max="120" step="5" value="70"></div>
-      <div><label for="n2" class="lab"><span>Nap 2 length</span><span class="val" id="n2v"></span></label><input type="range" id="n2" min="0" max="120" step="5" value="70"></div>
-      <div><label for="w1" class="lab"><span>Window 1 (to nap 1)</span><span class="val" id="w1v"></span></label><input type="range" id="w1" min="180" max="255" step="5" value="225"></div>
-      <div><label for="w2" class="lab"><span>Window 2 (nap 1 to nap 2)</span><span class="val" id="w2v"></span></label><input type="range" id="w2" min="150" max="225" step="5" value="195"></div>
-      <div><label for="w3" class="lab"><span>Window 3 (last nap to bed)</span><span class="val" id="w3v"></span></label><input type="range" id="w3" min="195" max="285" step="5" value="240"></div>
-      <div><label for="cl" class="lab"><span>Catnap length, if needed</span><span class="val" id="clv"></span></label><input type="range" id="cl" min="15" max="45" step="5" value="30"></div>
-    </div>
-    <h3 class="h3">Actual times (override the sliders once entered)</h3>
-    <div class="grid">
-      <div><label for="a1s">Nap 1 start</label><input type="time" id="a1s"></div>
-      <div><label for="a1e">Nap 1 end</label><input type="time" id="a1e"></div>
-      <div><label for="a2s">Nap 2 start</label><input type="time" id="a2s"></div>
-      <div><label for="a2e">Nap 2 end</label><input type="time" id="a2e"></div>
-      <div><label for="acs">Catnap start</label><input type="time" id="acs"></div>
-      <div><label for="ace">Catnap end</label><input type="time" id="ace"></div>
-      <div><label for="abed">Actual bedtime (asleep at)</label><input type="time" id="abed"></div>
-    </div>
-    <p class="sub" style="margin-top:10px">Sliders plan the naps that have not happened yet. Once you enter a start and an end, the actual times are used and the later naps and bed move from them. All windows count from her real wake, not the official start. Standard windows: 3:45, 3:30, 4:00 (each about 15 min shorter if she woke before 4:45). Nap 1 cap 1:20, nap 2 cap 1:15. Nap 2 starts by 2:00 pm even if that shortens window 2. Bed is 5:45 to 7:00 pm, aiming for about 11 hours awake in total. Naps default to 1:10, her typical length.</p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-sched">
-    <h2 id="h-sched">3. Schedule</h2>
-    <div class="strip" id="strip" role="img" aria-label="Day timeline from 3 am to 8 pm"></div>
-    <div class="axis" id="axis" aria-hidden="true"></div>
-    <div class="wins" id="wins"></div>
-    <div class="tot" id="tot"></div>
-    <div id="warns"></div>
-    <div class="rows" id="rows"></div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-if">
-    <h2 id="h-if">4. If this happens</h2>
-
-    <details>
-      <summary>She wakes before 4:45 am</summary>
-      <div class="body">
-        <p>Too early to be morning, and well outside her last 6 nights (4:53 to 5:12). Treat it as a short night.</p>
-        <ul>
-          <li>Content and quiet on the monitor: leave her. Check in if she fusses.</li>
-          <li>Fussing: dim light, quick check of diaper, temperature and comfort, lay her down awake, minimal talk.</li>
-          <li>Bright-eyed at 5:00: start the day. Lights low until 6:00.</li>
-          <li>The page switches to a recovery day: shorter windows 2 and 1, windows about 15 min shorter, a longer nap allowance, bed around 6:30 pm, and a catnap if bed would land before 5:45 pm.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>She wakes 4:45 to 5:29 am (the likely case)</summary>
-      <div class="body">
-        <ul>
-          <li>Treat it as night. Dark room, no play. Feed only if she is clearly hungry.</li>
-          <li>Content: leave her in the crib until about 5:30. Fussing: dim check, then lay her down.</li>
-          <li>If she falls back asleep, enter the later wake time above. Windows count from the wake she stays awake from.</li>
-          <li>At 5:30 she is up. Lights low until about 6:00, then normal light.</li>
-          <li>Windows count from the time she actually woke, so nap 1 is about 3:45 after that, never more than 4:00.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>She wakes 5:30 am or later</summary>
-      <div class="body">
-        <p>Start the day and run the normal schedule. A later wake pushes bed later, up to 7:00 pm. Keep total awake time near 11 hours: longer days have cost her night sleep without making her wake later.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>A nap is short (under 45 minutes)</summary>
-      <div class="body">
-        <ul>
-          <li>Give her 10 to 15 minutes to resettle. Some short naps extend.</li>
-          <li>If she is up, enter the actual length above. The next nap and bed move earlier by the amount she fell short, until bed reaches the 5:45 pm floor.</li>
-          <li>If bed would land before 5:45 pm, the page adds a catnap that ends between 3:00 and 3:30 pm, with bed 2:45 after it.</li>
-          <li>If a catnap would sit too close to nap 2, it skips the catnap and holds bed near 5:45 pm, with the last window capped at 4:15.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>A nap runs long</summary>
-      <div class="body">
-        <ul>
-          <li>Normal day: wake her at 1:20 from nap 1 and 1:15 from nap 2.</li>
-          <li>Recovery day: let her go to 1:45 and 1:30.</li>
-          <li>Nap 2 should never push bed past 7:00 pm. The page shortens the last window if it would.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>She will not nap at all</summary>
-      <div class="body">
-        <ul>
-          <li>Quiet time in the crib or on a dim lap for about 20 minutes. Try again 45 minutes later.</li>
-          <li>If a nap is lost, pull bed earlier. The page allows down to 5:00 pm on a lost-nap day only, and adds no catnap.</li>
-          <li>Keep the evening calm. Do not make up the lost nap with a late catnap.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>She is fading before a window ends</summary>
-      <div class="body">
-        <ul>
-          <li>Go 15 to 20 minutes early. Do not stretch window 2.</li>
-          <li>Window 1 is the one that can stretch, up to about 4 hours, if she is content.</li>
-        </ul>
-      </div>
-    </details>
-
-    <details>
-      <summary>She seems unwell, teething or congested</summary>
-      <div class="body">
-        <p>Comfort comes first and the clock is secondary. Fever or unusual fussiness is a call to her pediatrician, as you normally would. Resume the schedule when she is back to herself.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Bedtime goes badly or she wakes in the night</summary>
-      <div class="body">
-        <ul>
-          <li>Split night (awake for a long stretch before 4:00 am): note the time and whether she had any discomfort signs. Do not change the whole schedule for one night.</li>
-          <li>Wake before 4:30 two nights in a row: look at teething, congestion, room temperature and light first. Then re-check bedtime and nap totals.</li>
-        </ul>
-      </div>
-    </details>
-  </section>
-
-  <section class="panel" aria-labelledby="h-lad">
-    <h2 id="h-lad">5. Shifting the wake time later</h2>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Step</th><th>Official day start</th></tr></thead>
-        <tbody>
-          <tr><td class="mono">Now</td><td class="mono">5:30 am</td></tr>
-          <tr><td class="mono">Next</td><td class="mono">5:45 am</td></tr>
-          <tr><td class="mono">Then</td><td class="mono">6:00 am</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p style="margin-top:10px">Stay at 5:30 for now. Move to the next step only once she wakes at or after the current start on at least 3 of the last 5 nights. If she goes backwards, or is sick or teething, hold the step.</p>
-    <p style="margin-top:8px">Official day start means when you turn the lights up and get her. Since Dec 8 her wakes have stayed between 4:44 and 5:30, so she is not ready to move up yet.</p>
-    <p class="sub" style="margin-top:8px">Over three months, no schedule change (later bed, longer days, longer last window, later last bottle) has made her wake later. The day schedule is now set for good nights, not later mornings. The open lead is something disturbing her around 4:30.</p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-as">
-    <h2 id="h-as">6. What this plan assumes</h2>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Assumption</th><th>Basis</th></tr></thead>
-        <tbody>
-          <tr><td>Recent wakes cluster near 5:00: 4:53 to 5:12 over the last 6 clean nights (bed 6:03 to 7:31 pm). Before that, most nights through Nov 29 ran 5:17 to 6:25. Monthly medians: Oct 6:21, Nov 5:32, Dec 5:05 (6 nights). This is a recent drift, not a fixed clock.</td><td><span class="tag data">Her data</span></td></tr>
-          <tr><td>Her usual windows (two-nap days, medians with middle half): window 1 about 3:36 (3:32 to 3:46), window 2 about 3:38 (3:30 to 3:42), window 3 about 3:57 (3:53 to 4:03). Window 1 is the most variable: 2:26 to 4:40 against 2:48 to 3:59 for window 2.</td><td><span class="tag data">Her data</span></td></tr>
-          <tr><td>Nap totals are normal: about 2:17 on two-nap days (median 2:18). Nap volume is not the cause.</td><td><span class="tag data">Her data</span></td></tr>
-          <tr><td>The step earlier in early November lines up with the Nov 1 clock change, a drop of roughly 50 minutes.</td><td><span class="tag judg">Timing fit</span></td></tr>
-          <tr><td>Holding her until the official start and shifting 15 minutes every 3 to 4 days will move the wake later. There is little direct evidence for this.</td><td><span class="tag judg">Untested</span></td></tr>
-          <tr><td>Longer days mean shorter nights: about 40 min less night sleep per extra hour awake (55 two-nap days, Sep to Dec, p&lt;0.01). Her wake time did not move with it. Nights were longest at about 11 hours awake or less.</td><td><span class="tag data">Her data</span></td></tr>
-          <tr><td>Nap 2 has held better when it starts before about 2:00 pm and nap 1 ends by about 10:30. Window length alone did not predict nap 2 failing.</td><td><span class="tag data">Her data</span></td></tr>
-          <tr><td>Nap caps of 1:20 and 1:15 (recovery 1:45 and 1:30), catnap ending 3:00 to 3:30 pm, bed 2:45 after it.</td><td><span class="tag judg">Judgment</span></td></tr>
-          <tr><td>Bed floor 5:45 pm (5:00 pm on a lost-nap day), latest 7:00 pm, last window capped at 4:15.</td><td><span class="tag judg">Judgment</span></td></tr>
-          <tr><td>Recovery day applies when she wakes before 4:45 am. The cut-off is a judgment, so 4:44 and 4:46 are treated differently by the page and not by her.</td><td><span class="tag judg">Judgment</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="foot" style="margin-top:12px">Scheduling guidance from her sleep log, not medical advice. The data had no entry for Dec 6 to 7.</p>
-  </section>
+  <h2>Times</h2>
+  <div class="grid">
+    <label class="full">Last night, asleep at<input type="time" id="bedLast"></label>
+    <label class="full">Woke this morning<input type="time" id="wake"></label>
+    <label>Nap 1 start<input type="time" id="a1s"></label>
+    <label>Nap 1 end<input type="time" id="a1e"></label>
+    <label>Nap 2 start<input type="time" id="a2s"></label>
+    <label>Nap 2 end<input type="time" id="a2e"></label>
+    <label>Catnap start<input type="time" id="acs"></label>
+    <label>Catnap end<input type="time" id="ace"></label>
+  </div>
+  <button id="clear" type="button">Clear today's data</button>
 </main>
-
 <script>
 // LOGIC START
 var BED_LAST = 18*60+23;
@@ -406,172 +103,78 @@ function plan(i){
           len1: len1, len2: len2, inBed: i.wake + 1440 - (i.bedLast != null ? i.bedLast : BED_LAST), naptot: len1 + len2 + (cat ? cat.end - cat.start : 0)};
 }
 // LOGIC END
-if (typeof module !== 'undefined') module.exports = {plan: plan, autoMode: autoMode, DEF: DEF};
 
 (function(){
-  if (typeof document === 'undefined') return;
   var $ = function(id){ return document.getElementById(id); };
-  function fmt(m){ m = ((m % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h >= 12 ? 'pm' : 'am'; var h12 = h % 12 === 0 ? 12 : h % 12; return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
-  function dur(m){ m = Math.round(m); if (m < 60) return m + ' min'; var h = Math.floor(m/60), mm = m % 60; return h + ':' + (mm < 10 ? '0' : '') + mm; }
-  function parse(v){ var p = (v || '05:00').split(':'); return (+p[0]) * 60 + (+p[1]); }
-  function opt(id){ var v = $(id).value; return v ? parse(v) : null; }
-  function sgn(n){ return (n > 0 ? '+' : n < 0 ? '−' : '') + dur(Math.abs(n)); }
-  var touched = {}, orig = null, clearArmed = false;
-  var today = new Date();
-  var KEY = 'sched-plan:' + today.getFullYear() + '-' + (today.getMonth() + 1) + '-' + today.getDate();
-  var IDS = ['wake','bedlast','start','mode','n1','n2','w1','w2','w3','cl','a1s','a1e','a2s','a2e','acs','ace','abed'];
-  $('h1').textContent = 'Schedule, ' + today.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
-
+  var IDS = ['bedLast','wake','a1s','a1e','a2s','a2e','acs','ace'];
+  var d0 = new Date(), KEY = 'sched-plan:' + d0.getFullYear() + '-' + (d0.getMonth()+1) + '-' + d0.getDate();
+  function tm(v){ if (!v) return null; var p = v.split(':'); return +p[0]*60 + +p[1]; }
+  function fmt(m){ m = ((Math.round(m) % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
+  function dur(m){ m = Math.round(m); return Math.floor(m/60) + ':' + ('0' + (m % 60)).slice(-2); }
+  function now(){ var d = new Date(); return d.getHours()*60 + d.getMinutes(); }
+  function save(){ try { var o = {}; IDS.forEach(function(k){ o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch(e){} }
   function load(){
     try {
-      var r = localStorage.getItem(KEY); if (!r){ var lb = JSON.parse(localStorage.getItem('sched-lastbed') || 'null'); if (lb && lb.k !== KEY && lb.v) $('bedlast').value = lb.v; return; }
-      var o = JSON.parse(r);
-      IDS.forEach(function(id){ if (o.v && typeof o.v[id] === 'string') $(id).value = o.v[id]; });
-      touched = o.t || {}; orig = o.o || null;
-    } catch (e) {}
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (o) { IDS.forEach(function(k){ if (o[k]) $(k).value = o[k]; }); return; }
+    } catch(e){}
   }
-  function save(){
-    try {
-      var v = {}; IDS.forEach(function(id){ v[id] = $(id).value; });
-      localStorage.setItem(KEY, JSON.stringify({v: v, t: touched, o: orig}));
-      if ($('abed').value) localStorage.setItem('sched-lastbed', JSON.stringify({k: KEY, v: $('abed').value}));
-    } catch (e) {}
-  }
-  function wt(k, v, s){ return '<div class="win-t"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
-  function tiles(p, wake){
-    var h = wt('Window 1', dur(p.n1s - wake), 'awake before nap 1 at ' + fmt(p.n1s)) + wt('Window 2', dur(p.n2s - p.n1e), 'awake before nap 2 at ' + fmt(p.n2s));
-    if (p.cat) h += wt('Window 3', dur(p.cat.window), 'awake before catnap at ' + fmt(p.cat.start));
-    return h + wt(p.cat ? 'Window 4' : 'Window 3', dur(p.bedWindow), 'awake before bed at ' + fmt(p.bed));
-  }
-  function base(){ return {wake: parse($('wake').value), start: parse($('start').value), mode: $('mode').value, bedLast: parse($('bedlast').value)}; }
-  function makeSnap(){
-    var b = base(); var p = plan({wake: b.wake, start: b.start, mode: b.mode, bedLast: b.bedLast, nap1: 70, nap2: 70, cat: 30});
-    var d = new Date();
-    return {at: d.getHours() * 60 + d.getMinutes(), wake: b.wake, start: b.start, mode: p.mode, cap: p.cap, n1s: p.n1s, n1e: p.n1e, n2s: p.n2s, n2e: p.n2e, cs: p.cat ? p.cat.start : null, ce: p.cat ? p.cat.end : null, catWin: p.cat ? p.cat.window : null, bed: p.bed, bedWindow: p.bedWindow};
-  }
-  function snapAsPlan(o){ return {n1s: o.n1s, n1e: o.n1e, n2s: o.n2s, n2e: o.n2e, cat: o.cs != null ? {start: o.cs, end: o.ce, window: o.catWin} : null, bed: o.bed, bedWindow: o.bedWindow}; }
-
-  function wakeInfo(wake, p, start, bedLast){
-    var rec = p.mode === 'recovery', title, body;
-    if (wake < 270){ title = 'Too early to be morning'; body = 'Content and quiet: leave her. Fussing: dim check, lay her down awake. Still bright-eyed at 5:00: start the day, lights low until 6:00. Windows count from her real wake, each about 15 min shorter.'; }
-    else if (wake < start){ title = 'Treat as night until ' + fmt(start); body = 'Dark, no play. Feed only if she is clearly hungry. Content: leave her in the crib until ' + fmt(start) + '. If she falls back asleep, enter the later wake. Windows count from her real wake at ' + fmt(wake) + ', not from ' + fmt(start) + '.'; }
-    else { title = 'Start the day'; body = 'Lights low until about 6:00 if it is before that, then normal light. Windows count from her wake.'; }
-    $('wakeinfo').innerHTML = '<div class="callout' + (rec ? ' rec' : '') + '"><strong><span class="badge' + (rec ? ' rec' : '') + '">' + (rec ? 'Recovery day' : 'Normal day') + '</span> ' + title + '</strong><span class="sub">Time in bed so far: ' + dur(p.inBed) + ' (' + fmt(bedLast) + ' to ' + fmt(wake) + '), which is more than the time she was asleep. ' + body + '</span></div>';
-  }
-
-  function timesLine(p){
-    return '<div class="recl"><span>Nap 1 <b class="mono">' + fmt(p.n1s) + '</b></span><span>Nap 2 <b class="mono">' + fmt(p.n2s) + '</b></span>' + (p.cat ? '<span>Catnap <b class="mono">' + fmt(p.cat.start) + '</b></span>' : '') + '<span>Bed <b class="mono">' + fmt(p.bed) + '</b></span></div>';
-  }
-  function renderRec(p, wake){
-    var el = $('rec');
-    var h = '<h3 class="h3" style="margin-top:0">Current recommendation (updates as you log)</h3><div class="wins">' + tiles(p, wake) + '</div>' + timesLine(p);
-    if (!orig){ el.innerHTML = h + '<p class="sub" style="margin-top:10px">The first recommendation of the day is saved here once you enter her wake time, and stays fixed.</p>'; return; }
-    var o = snapAsPlan(orig);
-    h += '<h3 class="h3">Original recommendation (saved at ' + fmt(orig.at) + ', ' + fmt(orig.wake) + ' wake, official start ' + fmt(orig.start) + ')</h3><div class="wins">' + tiles(o, orig.wake) + '</div>' + timesLine(o);
-    h += '<p class="sub">Wake each nap by ' + dur(orig.cap) + '. If naps run short and bed would land before 5:45 pm, add a catnap ending by 3:30 pm.</p>';
-    var d = [];
-    function cmp(label, a, b){ if (a != null && b != null && Math.abs(a - b) >= 5) d.push('<li>' + label + ': <b class="mono">' + fmt(a) + '</b> now, was ' + fmt(b) + ' (' + sgn(a - b) + ')</li>'); }
-    cmp('Nap 1 start', p.n1s, o.n1s); cmp('Nap 2 start', p.n2s, o.n2s); cmp('Bed', p.bed, o.bed);
-    if (p.cat && !o.cat) d.push('<li>Catnap added: <b class="mono">' + fmt(p.cat.start) + '</b></li>');
-    if (!p.cat && o.cat) d.push('<li>Catnap no longer needed (was ' + fmt(o.cat.start) + ')</li>');
-    if (p.cat && o.cat) cmp('Catnap start', p.cat.start, o.cat.start);
-    h += d.length ? '<div class="callout rec"><strong>Changed from the original</strong><ul class="dl">' + d.join('') + '</ul></div>' : '<p class="sub">The current plan matches the original recommendation.</p>';
-    el.innerHTML = h;
-  }
-
-  function row(cls, t, tsub, what, win, note){
-    return '<div class="row ' + cls + '"><div class="t">' + t + (tsub ? '<small>' + tsub + '</small>' : '') + '</div><div class="what"><b>' + what + '</b>' + (win ? '<div class="win">' + win + '</div>' : '') + (note ? '<div class="n">' + note + '</div>' : '') + '</div></div>';
-  }
-
   function render(){
-    var b = base(), wake = b.wake, start = b.start, mode = b.mode;
-    var m = mode === 'auto' ? (wake < 285 ? 'recovery' : 'normal') : mode;
-    var DEFS = {normal:{w1:225,w2:210,w3:240}, recovery:{w1:210,w2:195,w3:225}};
-    ['w1','w2','w3'].forEach(function(k){ if (!touched[k]) $(k).value = DEFS[m][k]; });
-    var a1s = opt('a1s'), a1e = opt('a1e'), a2s = opt('a2s'), a2e = opt('a2e'), acs = opt('acs'), ace = opt('ace');
-    var abed = opt('abed'), vw = [];
-    var iv = [{n: 'Nap 1', s: a1s, e: a1e, max: 180}, {n: 'Nap 2', s: a2s, e: a2e, max: 180}, {n: 'Catnap', s: acs, e: ace, max: 90}];
-    var prev = wake, prevName = 'she woke';
-    iv.forEach(function(x){
-      if (x.s == null){ x.e = null; return; }
-      if (x.s < prev){ vw.push(x.n + ' start ' + fmt(x.s) + ' is before ' + prevName + ' (' + fmt(prev) + '). Check am or pm. Ignored.'); x.s = null; x.e = null; return; }
-      if (x.e != null && x.e <= x.s){ vw.push(x.n + ' end ' + fmt(x.e) + ' is not after its start ' + fmt(x.s) + '. Check am or pm. End ignored.'); x.e = null; }
-      if (x.e != null && x.e - x.s > x.max){ vw.push(x.n + ' end ' + fmt(x.e) + ' would make it ' + dur(x.e - x.s) + ' long. Check am or pm. End ignored.'); x.e = null; }
-      prev = x.e != null ? x.e : x.s; prevName = x.n.toLowerCase() + ' ends';
-    });
-    a1s = iv[0].s; a1e = iv[0].e; a2s = iv[1].s; a2e = iv[1].e; acs = iv[2].s; ace = iv[2].e;
-    var i = {wake: wake, start: start, mode: mode, bedLast: b.bedLast, nap1: +$('n1').value, nap2: +$('n2').value, w1: +$('w1').value, w2: +$('w2').value, w3: +$('w3').value, cat: +$('cl').value, a1s: a1s, a1e: a1e, a2s: a2s, a2e: a2e, acs: acs, ace: ace};
-    var p = plan(i);
-    $('n1v').textContent = a1s != null && a1e != null ? 'actual' : dur(i.nap1); $('n2v').textContent = a2s != null && a2e != null ? 'actual' : dur(i.nap2);
-    $('w1v').textContent = dur(i.w1); $('w2v').textContent = dur(i.w2); $('w3v').textContent = dur(i.w3); $('clv').textContent = dur(i.cat);
-    Array.prototype.forEach.call($('chips').children, function(c){ c.setAttribute('aria-pressed', String(parse(c.dataset.v) === wake)); });
-    wakeInfo(wake, p, start, b.bedLast);
-    $('gapline').textContent = wake < start ? 'She woke at ' + fmt(wake) + ' and the day starts at ' + fmt(start) + ', a gap of ' + dur(start - wake) + '. This is what to do in it.' : 'She woke at or after the day start (' + fmt(start) + '), so there is no gap today. Start the day.';
-    renderRec(p, wake);
-
-    var h = row('wake', fmt(wake), 'woke', 'Awake', '', p.anchor > wake ? 'Windows count from ' + fmt(p.anchor) + ' (official start).' : 'Windows count from here.');
-    var w1Actual = p.n1s - wake;
-    var capNote = 'Wake her by ' + dur(p.cap) + (p.mode === 'recovery' ? ' (recovery day allowance).' : '.');
-    if (p.len1 <= 0) h += row('nap', fmt(p.n1s), 'quiet time', 'Nap 1 skipped', 'Awake ' + dur(w1Actual) + ' since waking', 'Quiet time 20 min, try again in 45. See the card below.');
-    else h += row('nap', fmt(p.n1s) + ' to ' + fmt(p.n1e), (a1s != null ? 'logged' : 'wind down from ' + fmt(p.n1s - 15)), 'Nap 1', 'Awake ' + dur(w1Actual) + ' since waking', capNote + ' Fading early: go 15 to 20 min sooner.');
-    if (p.len2 <= 0) h += row('nap', fmt(p.n2s), 'quiet time', 'Nap 2 skipped', 'Window 2: ' + dur(p.n2s - p.n1e), 'Quiet time 20 min, try again in 45. Bed moves earlier.');
-    else h += row('nap', fmt(p.n2s) + ' to ' + fmt(p.n2e), (a2s != null ? 'logged' : 'wind down from ' + fmt(p.n2s - 15)), 'Nap 2', 'Window 2: ' + dur(p.n2s - p.n1e) + ' awake', 'Start by 2:00 pm. Wake her by ' + dur(p.cap2) + '. Short nap: resettle 10 to 15 min first.');
-    if (p.cat) h += row('cat', fmt(p.cat.start) + ' to ' + fmt(p.cat.end), (acs != null ? 'logged' : 'catnap'), 'Catnap', 'Awake ' + dur(p.cat.window) + ' after nap 2', 'Wake her by ' + fmt(p.cat.end) + '. Nothing after 3:30 pm.');
-    h += row('bed', fmt(p.bed - 30), 'routine starts', 'Bedtime routine', '', '');
-    h += row('bed', fmt(p.bed), 'asleep by', abed != null ? 'Recommended bedtime' : 'Bedtime', 'Awake ' + dur(p.bedWindow) + ' since last sleep', 'Aim for about 11:00 awake in the day. Floor 5:45 pm, latest 7:00 pm.');
-    if (abed != null) h += row('bed', fmt(abed), 'logged', 'Actual bedtime', '', 'Recommended ' + fmt(p.bed) + ' (' + sgn(abed - p.bed) + ')' + (orig ? ', original ' + fmt(orig.bed) + ' (' + sgn(abed - orig.bed) + ')' : '') + '.');
-    $('rows').innerHTML = h;
-
-    var f = p.flags, w = ''; vw.forEach(function(t){ w += '<div class="warn">' + t + '</div>'; });
-    if (f.indexOf('nap2by') >= 0) w += '<div class="warn">Window 2 was shortened so nap 2 starts by 2:00 pm. Nap 2 has held better when it starts earlier.</div>';
-    if (f.indexOf('awake') >= 0) w += '<div class="warn">Bed was moved earlier to keep her total awake time near 11 hours. Longer days have meant shorter nights for her, with no later wake.</div>';
-    if (f.indexOf('trimmed') >= 0) w += '<div class="warn">Bed would pass 7:00 pm, so the last window (and window 1 if needed) was shortened.</div>';
-    if (f.indexOf('late') >= 0) w += '<div class="warn">Even with the shortest windows, bed passes 7:00 pm. Shorten the naps or start nap 2 earlier.</div>';
-    if (f.indexOf('floor') >= 0) w += '<div class="warn">Bed would land before 5:45 pm and a catnap would sit too close to nap 2. Bed is held at ' + fmt(p.bed) + ', with the last window capped at 4:15.</div>';
-    if (f.indexOf('catnap') >= 0 && acs == null) w += '<div class="warn">Naps are short enough that bed would land before 5:45 pm. A catnap is added and bed moves to ' + fmt(p.bed) + '.</div>';
-    if (f.indexOf('lost') >= 0) w += '<div class="warn">A nap was lost. No catnap is added. Bed is ' + fmt(p.bed) + ', and it may go as early as 5:00 pm.</div>';
-    if (p.len1 > p.cap) w += '<div class="warn">Nap 1 is past the ' + dur(p.cap) + ' cap.</div>';
-    if (p.len2 > p.cap2) w += '<div class="warn">Nap 2 is past the ' + dur(p.cap2) + ' cap.</div>';
-    $('warns').innerHTML = w;
-
-    $('wins').innerHTML = tiles(p, wake);
-    $('tot').innerHTML = '<span>Daytime sleep: <b class="mono">' + dur(p.naptot) + '</b></span><span>Awake in total: <b class="mono">' + dur(p.awake) + '</b> (aim about 11:00)</span><span>Day length: <b class="mono">' + dur(p.bed - wake) + '</b></span><span>Mode: <b>' + (p.mode === 'recovery' ? 'Recovery' : 'Normal') + '</b></span>';
-
-    var S = 180, E = 1200, span = E - S;
-    function pos(a, bb, cls){ var l = Math.max(S, a), r = Math.min(E, bb); if (r <= l) return ''; return '<div class="seg ' + cls + '" style="left:' + ((l - S)/span*100) + '%;width:' + ((r - l)/span*100) + '%"></div>'; }
-    var s = pos(S, wake, 'night') + pos(p.n1s, p.n1e, 'nap') + pos(p.n2s, p.n2e, 'nap');
-    if (p.cat) s += pos(p.cat.start, p.cat.end, 'cat');
-    s += pos(p.bed, E, 'night');
-    $('strip').innerHTML = s;
-    var ax = ''; [3,6,9,12,15,18].forEach(function(hh){ ax += '<span style="left:' + ((hh*60 - S)/span*100) + '%">' + ((hh % 12) || 12) + (hh >= 12 ? 'p' : 'a') + '</span>'; });
-    $('axis').innerHTML = ax;
-    save();
+    var wake = tm($('wake').value);
+    var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
+    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = 'Add this morning\u2019s wake time below.'; return; }
+    var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm($(k).value); });
+    var warn = [];
+    function pair(s, e, name){
+      if (v[s] != null && v[s] < wake){ warn.push(name + ' start is before her wake time, so it was ignored.'); v[s] = null; v[e] = null; }
+      if (v[e] != null && (v[s] == null || v[e] <= v[s] || v[e] - v[s] > 240)){ warn.push(name + ' end doesn\u2019t fit its start, so it was ignored.'); v[e] = null; }
+    }
+    pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
+    var bl = tm($('bedLast').value);
+    var p = plan({wake: wake, mode: 'auto', bedLast: bl, nap1: 70, nap2: 70, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
+    var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
+      {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
+      {k:'n2', name:'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
+    if (p.cat) ev.push({k:'cat', name:'Catnap', t:p.cat.start, end:p.cat.end, logged:v.acs != null, endLogged:v.ace != null});
+    ev.push({k:'bed', name:'Bedtime', t:p.bed, end:null, logged:false});
+    var n = now(), next = null, napping = null;
+    for (var i = 1; i < ev.length; i++){
+      var e = ev[i];
+      if (e.logged && e.end != null && !e.endLogged && e.k !== 'bed'){ napping = e; break; }
+      if (!e.logged){ next = e; break; }
+    }
+    if (napping){
+      $('lbl').textContent = napping.name + ' in progress';
+      $('next').innerHTML = 'Wake by ' + fmt(napping.k === 'n1' ? napping.t + p.cap : napping.k === 'n2' ? napping.t + p.cap2 : napping.end);
+      $('what').textContent = 'Enter the end time when she wakes.';
+    } else if (next){
+      var prev = ev[ev.indexOf(next) - 1], prevEnd = prev.end != null ? prev.end : prev.t;
+      $('lbl').textContent = 'Next sleep \u00b7 ' + next.name;
+      $('next').innerHTML = fmt(next.t) + ' <small>(' + dur(next.t - prevEnd) + ' wake window)</small>';
+      $('what').textContent = next.t < n && n - next.t < 600 ? 'Running ' + dur(n - next.t) + ' past the plan.' : '';
+    }
+    var rows = bl != null && bl >= 17*60 ? '<li class="done"><span>Last night</span><span>' + fmt(bl) + ' \u2013 ' + fmt(wake) + ' (' + dur(wake + 1440 - bl) + ')</span></li>' : '';
+    for (var j = 0; j < ev.length; j++){
+      var x = ev[j];
+      if (j > 0){ var pv = ev[j-1], pe = pv.end != null ? pv.end : pv.t; rows += '<li class="win"><span>Wake window</span><span>' + dur(x.t - pe) + '</span></li>'; }
+      var cls = x === next ? 'next' : (x.logged && (x.end == null || x.endLogged) ? 'done' : '');
+      var txt = x.end != null ? fmt(x.t) + ' \u2013 ' + fmt(x.end) + ' (' + dur(x.end - x.t) + ')' : fmt(x.t);
+      rows += '<li class="' + cls + '"><span>' + x.name + '</span><span>' + txt + '</span></li>';
+    }
+    day.innerHTML = rows;
+    if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts by 2:00 pm.');
+    if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
+    if (p.mode === 'recovery') warn.push('Early wake (before 4:45): windows are about 15 min shorter today.');
+    if (warn.length){ note.hidden = false; note.textContent = warn.join(' '); }
   }
-
-  [['4:00','04:00'],['4:30','04:30'],['5:00','05:00'],['5:30','05:30'],['6:00','06:00'],['6:30','06:30']].forEach(function(c){
-    var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'chip'; bt.textContent = c[0] + ' am'; bt.dataset.v = c[1]; bt.setAttribute('aria-pressed','false');
-    bt.addEventListener('click', function(){ $('wake').value = c[1]; if (!orig) orig = makeSnap(); render(); });
-    $('chips').appendChild(bt);
-  });
-  ['w1','w2','w3'].forEach(function(k){ $(k).addEventListener('input', function(){ touched[k] = true; }); });
-  IDS.forEach(function(id){ $(id).addEventListener('input', render); $(id).addEventListener('change', render); });
-  $('wake').addEventListener('input', function(){ if (!orig) { orig = makeSnap(); render(); } });
-  $('wake').addEventListener('change', function(){ if (!orig) { orig = makeSnap(); render(); } });
-  $('mode').addEventListener('change', function(){ touched = {}; render(); });
-  $('resave').addEventListener('click', function(){ orig = makeSnap(); render(); });
-  $('clear').addEventListener('click', function(){
-    var bt = $('clear');
-    if (!clearArmed){ clearArmed = true; bt.textContent = 'Tap again to clear today'; setTimeout(function(){ clearArmed = false; bt.textContent = 'Clear today'; }, 4000); return; }
-    clearArmed = false; bt.textContent = 'Clear today';
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    $('wake').value = '05:00'; $('bedlast').value = '18:23'; $('start').value = '05:30'; $('mode').value = 'auto';
-    ['n1','n2'].forEach(function(k){ $(k).value = 70; }); $('cl').value = 30;
-    ['a1s','a1e','a2s','a2e','acs','ace','abed'].forEach(function(k){ $(k).value = ''; });
-    touched = {}; orig = null; render();
-  });
   load();
-  render();
+  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ save(); render(); }); });
+  $('clear').addEventListener('click', function(){
+    try { localStorage.removeItem(KEY); } catch(e){}
+    IDS.forEach(function(k){ $(k).value = ''; }); render();
+  });
+  render(); setInterval(render, 60000);
 })();
 </script>
-
-</body></html>
+</body>
+</html>
