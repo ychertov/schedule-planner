@@ -56,14 +56,14 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // LOGIC START
 var BED_LAST = 18*60+23;
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:75}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:90}};
-var FLOOR = 17*60+45, LOST_FLOOR = 17*60, MAX_DAY = 14*60, CAT_MIN = 15*60, CAT_MAX = 15*60+30, MAX_LAST = 255, MAX_W1_AWAKE = 240;
-var NAP2_BY = 14*60, AWAKE_TARGET = 11*60, AWAKE_MAX = 11*60+30;
+var FLOOR_OFF = 12*60+45, LOST_OFF = 12*60, MAX_DAY = 14*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, MAX_LAST = 255, MAX_W1_AWAKE = 240;
+var NAP2_BY_OFF = 9*60, AWAKE_TARGET = 11*60, AWAKE_MAX = 11*60+30;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode;
   var d = DEF[mode];
   var w1 = i.w1 != null ? i.w1 : d.w1, w2 = i.w2 != null ? i.w2 : d.w2, w3 = i.w3 != null ? i.w3 : d.w3;
-  var anchor = i.wake, CEIL = i.wake + MAX_DAY;
+  var anchor = i.wake, CEIL = i.wake + MAX_DAY, NAP2_BY = i.wake + NAP2_BY_OFF, FLOOR = Math.max(i.wake + FLOOR_OFF, 17*60+30), LOST_FLOOR = i.wake + LOST_OFF, CAT_MIN = i.wake + CAT_MIN_OFF, CAT_MAX = i.wake + CAT_MAX_OFF;
   var flags = [], n1s, n1e, n2s, n2e, bed;
   function calc(){
     n1s = i.a1s != null ? i.a1s : Math.min(anchor + w1, i.wake + MAX_W1_AWAKE);
@@ -165,7 +165,7 @@ function plan(i){
     }
     day.innerHTML = rows;
     if (p.flags.indexOf('awake') >= 0) warn.push('Last window shortened to keep the day under 11:30 awake.');
-    if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts by 2:00 pm.');
+    if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts within 9 hours of waking.');
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before 4:45): windows are about 15 min shorter today.');
     if (warn.length){ note.hidden = false; note.textContent = warn.join(' '); }
