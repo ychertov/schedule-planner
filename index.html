@@ -56,7 +56,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 var BED_LAST = 18*60+23;
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:75}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:90}};
 var FLOOR = 17*60+45, LOST_FLOOR = 17*60, CEIL = 19*60, CAT_MIN = 15*60, CAT_MAX = 15*60+30, MAX_LAST = 255, MAX_W1_AWAKE = 240;
-var NAP2_BY = 14*60, AWAKE_TARGET = 11*60, AWAKE_MAX = 11*60+15;
+var NAP2_BY = 14*60, AWAKE_TARGET = 11*60, AWAKE_MAX = 11*60+30;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode;
@@ -75,6 +75,9 @@ function plan(i){
   if (i.a2s == null && n1e + w2 > n2s) flags.push('nap2by');
   var lost = ((n1e - n1s) <= 0 || (n2e - n2s) <= 0);
   var naps0 = Math.max(0, n1e - n1s) + Math.max(0, n2e - n2s);
+  if (!lost && bed - i.wake - naps0 > AWAKE_MAX){
+    var cutA = Math.min(Math.ceil((bed - i.wake - naps0 - AWAKE_MAX) / 5) * 5, w3 - 195); if (cutA > 0){ w3 -= cutA; calc(); flags.push('awake'); }
+  }
   if (bed > CEIL){
     var cut = Math.max(0, Math.min(bed - CEIL, w3 - 195)); w3 -= cut; calc();
     if (bed > CEIL){ cut = Math.max(0, Math.min(bed - CEIL, w1 - 180)); w1 -= cut; calc(); }
@@ -159,6 +162,7 @@ function plan(i){
       rows += '<li class="' + cls + '"><span>' + x.name + '</span><span>' + txt + '</span></li>';
     }
     day.innerHTML = rows;
+    if (p.flags.indexOf('awake') >= 0) warn.push('Last window shortened to keep the day under 11:30 awake.');
     if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts by 2:00 pm.');
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before 4:45): windows are about 15 min shorter today.');
