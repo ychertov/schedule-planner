@@ -30,6 +30,7 @@ label{display:block;font-size:14px;color:var(--mute)}
 input{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px}
 label.exp{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;min-height:44px}
 label.exp input{width:22px;height:22px;min-height:0;margin:0;padding:0}
+.sync{font-size:13px;color:var(--mute);margin:16px 0 0}
 .expnote{font-size:14px;color:var(--mute);margin:4px 0 0}
 button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);background:none;border:1px solid var(--line);border-radius:8px;min-height:44px}
 </style>
@@ -53,7 +54,8 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
     <label>Catnap start<input type="time" id="acs"></label>
     <label>Catnap end<input type="time" id="ace"></label>
   </div>
-  <button id="clear" type="button">Clear today's data</button>
+  <p class="sync" id="sync"></p>
+  <button id="clear" type="button">Clear today's data (all phones)</button>
 
   <h2>Experiment</h2>
   <label class="exp"><input type="checkbox" id="exp"> Cap total naps at 2:15</label>
@@ -108,7 +110,47 @@ function plan(i){
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var IDS = ['bedLast','wake','a1s','a1e','a2s','a2e','acs','ace'];
-  var d0 = new Date(), KEY = 'sched-plan:' + d0.getFullYear() + '-' + (d0.getMonth()+1) + '-' + d0.getDate();
+  var d0 = new Date(), DAY = d0.getFullYear() + '-' + ('0' + (d0.getMonth()+1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2), KEY = 'sched-plan:' + DAY;
+  // Shared storage: Firebase Realtime Database over REST. The family code is kept per device, never in this file.
+  var DB = 'https://schedule-planner-90b0f-default-rtdb.firebaseio.com';
+  var CODE = null;
+  try {
+    var hm = location.hash.match(/k=([A-Za-z0-9]{24,})/);
+    if (hm){ localStorage.setItem('sched-code', hm[1]); history.replaceState(null, '', location.pathname + location.search); }
+    CODE = localStorage.getItem('sched-code');
+  } catch(e){}
+  function dayUrl(){ return DB + '/plans/' + CODE + '/days/' + DAY + '.json'; }
+  function setUrl(){ return DB + '/plans/' + CODE + '/settings.json'; }
+  var pending = {}, pushTimer = null;
+  function status(t){ $('sync').textContent = t; }
+  function push(){
+    if (!CODE) return;
+    var body = pending; pending = {};
+    body.updatedAt = Date.now();
+    fetch(dayUrl(), {method: 'PATCH', body: JSON.stringify(body)})
+      .then(function(r){ if (!r.ok) throw r.status; status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
+      .catch(function(){ for (var k in body) if (!(k in pending)) pending[k] = body[k]; status('Offline: saved on this phone, will sync when back online'); setTimeout(push, 30000); });
+  }
+  function queue(field, value){ if (!CODE) return; pending[field] = value; clearTimeout(pushTimer); pushTimer = setTimeout(push, 400); }
+  function applyRemote(o){
+    if (!o){ IDS.forEach(function(k){ if ($(k).value) queue(k, $(k).value); }); return; }
+    var changed = false;
+    IDS.forEach(function(k){
+      if (k in pending) return;
+      var v = o[k] || '';
+      if (document.activeElement !== $(k) && $(k).value !== v){ $(k).value = v; changed = true; }
+    });
+    if (changed){ save(); render(); }
+  }
+  function pull(){
+    if (!CODE) return;
+    fetch(dayUrl()).then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+      .then(function(o){ applyRemote(o); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
+      .catch(function(){ status('Offline: saved on this phone, will sync when back online'); });
+    fetch(setUrl()).then(function(r){ return r.ok ? r.json() : null; }).then(function(o){
+      if (o && typeof o.exp === 'boolean' && $('exp').checked !== o.exp){ $('exp').checked = o.exp; try { localStorage.setItem('sched-exp', o.exp ? '1' : '0'); } catch(e){} render(); }
+    }).catch(function(){});
+  }
   function tm(v){ if (!v) return null; var p = v.split(':'); return +p[0]*60 + +p[1]; }
   function fmt(m){ m = ((Math.round(m) % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
   function dur(m){ m = Math.round(m); return Math.floor(m/60) + ':' + ('0' + (m % 60)).slice(-2); }
@@ -172,13 +214,15 @@ function plan(i){
   }
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
-  $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} render(); });
-  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ save(); render(); }); });
+  $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
+  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ save(); queue(k, $(k).value); render(); }); });
   $('clear').addEventListener('click', function(){
     try { localStorage.removeItem(KEY); } catch(e){}
-    IDS.forEach(function(k){ $(k).value = ''; }); render();
+    IDS.forEach(function(k){ $(k).value = ''; queue(k, ''); }); render();
   });
   render(); setInterval(render, 60000);
+  if (CODE){ status('Connecting\u2026'); pull(); setInterval(pull, 30000); document.addEventListener('visibilitychange', function(){ if (!document.hidden) pull(); }); }
+  else status('Not syncing: this phone only. Open the shared link once to connect.');
 })();
 </script>
 </body>
