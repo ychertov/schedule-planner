@@ -39,7 +39,6 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
   <p class="note" id="note" hidden></p>
   <ol id="day"></ol>
 
-  <p class="note" style="color:var(--mute)">Nap lengths not yet logged are estimates from her typical naps. The cap is the latest point to wake her.</p>
   <h2>Times</h2>
   <div class="grid">
     <label class="full">Last night, asleep at<input type="time" id="bedLast"></label>
@@ -148,7 +147,7 @@ function plan(i){
     if (napping){
       $('lbl').textContent = napping.name + ' in progress';
       $('next').innerHTML = 'Wake by ' + fmt(napping.k === 'n1' ? napping.t + p.cap : napping.k === 'n2' ? napping.t + p.cap2 : napping.end);
-      $('what').textContent = (napping.k === 'cat' ? 'Planned catnap end.' : 'That is the ' + dur(napping.k === 'n1' ? p.cap : p.cap2) + ' cap. Wake her then if she is still asleep.') + ' Enter the end time when she wakes.';
+      $('what').textContent = '';
     } else if (next){
       var prev = ev[ev.indexOf(next) - 1], prevEnd = prev.end != null ? prev.end : prev.t;
       $('lbl').textContent = 'Next sleep \u00b7 ' + next.name;
