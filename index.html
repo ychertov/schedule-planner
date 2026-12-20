@@ -56,14 +56,14 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // LOGIC START
 var BED_LAST = 18*60+23;
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:75}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:90}};
-var FLOOR = 17*60+45, LOST_FLOOR = 17*60, CEIL = 19*60, CAT_MIN = 15*60, CAT_MAX = 15*60+30, MAX_LAST = 255, MAX_W1_AWAKE = 240;
+var FLOOR = 17*60+45, LOST_FLOOR = 17*60, MAX_DAY = 14*60, CAT_MIN = 15*60, CAT_MAX = 15*60+30, MAX_LAST = 255, MAX_W1_AWAKE = 240;
 var NAP2_BY = 14*60, AWAKE_TARGET = 11*60, AWAKE_MAX = 11*60+30;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode;
   var d = DEF[mode];
   var w1 = i.w1 != null ? i.w1 : d.w1, w2 = i.w2 != null ? i.w2 : d.w2, w3 = i.w3 != null ? i.w3 : d.w3;
-  var anchor = i.wake;
+  var anchor = i.wake, CEIL = i.wake + MAX_DAY;
   var flags = [], n1s, n1e, n2s, n2e, bed;
   function calc(){
     n1s = i.a1s != null ? i.a1s : Math.min(anchor + w1, i.wake + MAX_W1_AWAKE);
