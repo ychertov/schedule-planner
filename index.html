@@ -75,9 +75,6 @@ function plan(i){
   if (i.a2s == null && n1e + w2 > n2s) flags.push('nap2by');
   var lost = ((n1e - n1s) <= 0 || (n2e - n2s) <= 0);
   var naps0 = Math.max(0, n1e - n1s) + Math.max(0, n2e - n2s);
-  if (!lost && bed - i.wake - naps0 > AWAKE_MAX){
-    var cutA = Math.min(bed - i.wake - naps0 - AWAKE_MAX, w3 - 195); if (cutA > 0){ w3 -= cutA; calc(); flags.push('awake'); }
-  }
   if (bed > CEIL){
     var cut = Math.max(0, Math.min(bed - CEIL, w3 - 195)); w3 -= cut; calc();
     if (bed > CEIL){ cut = Math.max(0, Math.min(bed - CEIL, w1 - 180)); w1 -= cut; calc(); }
