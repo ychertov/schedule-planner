@@ -30,6 +30,8 @@ label{display:block;font-size:14px;color:var(--mute)}
 input{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px}
 label.exp{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;min-height:44px}
 label.exp input{width:22px;height:22px;min-height:0;margin:0;padding:0}
+.tz{margin-top:28px}
+select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px}
 .sync{font-size:13px;color:var(--mute);margin:16px 0 0}
 .expnote{font-size:14px;color:var(--mute);margin:4px 0 0}
 button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);background:none;border:1px solid var(--line);border-radius:8px;min-height:44px}
@@ -54,6 +56,9 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
     <label>Catnap start<input type="time" id="acs"></label>
     <label>Catnap end<input type="time" id="ace"></label>
   </div>
+  <label class="tz">Show times in
+    <select id="tz"><option value="PT">Pacific (PT)</option><option value="ET">Eastern (ET), 3 hours ahead</option></select>
+  </label>
   <p class="sync" id="sync"></p>
   <button id="clear" type="button">Clear today's data (all phones)</button>
 
@@ -110,7 +115,12 @@ function plan(i){
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var IDS = ['bedLast','wake','a1s','a1e','a2s','a2e','acs','ace'];
-  var d0 = new Date(), DAY = d0.getFullYear() + '-' + ('0' + (d0.getMonth()+1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2), KEY = 'sched-plan:' + DAY;
+  // All times are stored in Pacific time. The display can be shifted to Eastern for travel.
+  var PT = 'America/Los_Angeles';
+  function ptParts(){ var o = {}; new Intl.DateTimeFormat('en-US', {timeZone: PT, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).forEach(function(x){ o[x.type] = x.value; }); return o; }
+  var p0 = ptParts(), DAY = p0.year + '-' + p0.month + '-' + p0.day, KEY = 'sched-plan:' + DAY;
+  var OFF = 0; try { OFF = localStorage.getItem('sched-tz') === 'ET' ? 180 : 0; } catch(e){}
+  var vals = {};
   // Shared storage: Firebase Realtime Database over REST. The family code is kept per device, never in this file.
   var DB = 'https://schedule-planner-90b0f-default-rtdb.firebaseio.com';
   var CODE = null;
@@ -133,14 +143,14 @@ function plan(i){
   }
   function queue(field, value){ if (!CODE) return; pending[field] = value; clearTimeout(pushTimer); pushTimer = setTimeout(push, 400); }
   function applyRemote(o){
-    if (!o){ IDS.forEach(function(k){ if ($(k).value) queue(k, $(k).value); }); return; }
+    if (!o){ IDS.forEach(function(k){ if (vals[k]) queue(k, vals[k]); }); return; }
     var changed = false;
     IDS.forEach(function(k){
-      if (k in pending) return;
+      if (k in pending || document.activeElement === $(k)) return;
       var v = o[k] || '';
-      if (document.activeElement !== $(k) && $(k).value !== v){ $(k).value = v; changed = true; }
+      if ((vals[k] || '') !== v){ vals[k] = v; changed = true; }
     });
-    if (changed){ save(); render(); }
+    if (changed){ save(); paint(); render(); }
   }
   function pull(){
     if (!CODE) return;
@@ -152,28 +162,30 @@ function plan(i){
     }).catch(function(){});
   }
   function tm(v){ if (!v) return null; var p = v.split(':'); return +p[0]*60 + +p[1]; }
-  function fmt(m){ m = ((Math.round(m) % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
+  function hhmm(m){ m = ((Math.round(m) % 1440) + 1440) % 1440; return ('0' + Math.floor(m/60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
+  function toPT(v){ return v ? hhmm(tm(v) - OFF) : ''; }
+  function fromPT(v){ return v ? hhmm(tm(v) + OFF) : ''; }
+  function paint(){ IDS.forEach(function(k){ if (document.activeElement !== $(k)) $(k).value = fromPT(vals[k] || ''); }); }
+  function fmt(m){ m = ((Math.round(m + OFF) % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
   function dur(m){ m = Math.round(m); return Math.floor(m/60) + ':' + ('0' + (m % 60)).slice(-2); }
-  function now(){ var d = new Date(); return d.getHours()*60 + d.getMinutes(); }
-  function save(){ try { var o = {}; IDS.forEach(function(k){ o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch(e){} }
+  function now(){ var o = ptParts(); return +o.hour * 60 + +o.minute; }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(vals)); } catch(e){} }
   function load(){
-    try {
-      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (o) { IDS.forEach(function(k){ if (o[k]) $(k).value = o[k]; }); return; }
-    } catch(e){}
+    try { var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) IDS.forEach(function(k){ if (o[k]) vals[k] = o[k]; }); } catch(e){}
+    paint();
   }
   function render(){
-    var wake = tm($('wake').value);
+    var wake = tm(vals.wake);
     var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
     if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = 'Add this morning\u2019s wake time below.'; return; }
-    var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm($(k).value); });
+    var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm(vals[k]); });
     var warn = [];
     function pair(s, e, name){
       if (v[s] != null && v[s] < wake){ warn.push(name + ' start is before her wake time, so it was ignored.'); v[s] = null; v[e] = null; }
       if (v[e] != null && (v[s] == null || v[e] <= v[s] || v[e] - v[s] > 240)){ warn.push(name + ' end doesn\u2019t fit its start, so it was ignored.'); v[e] = null; }
     }
     pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
-    var bl = tm($('bedLast').value);
+    var bl = tm(vals.bedLast);
     var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, nap1: 70, nap2: 70, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
     var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
       {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
@@ -211,14 +223,17 @@ function plan(i){
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before 4:45): windows are about 15 min shorter today.');
     if (warn.length){ note.hidden = false; note.textContent = warn.join(' '); }
+    if (OFF) $('lbl').textContent += ' \u00b7 Eastern time';
   }
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
-  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ save(); queue(k, $(k).value); render(); }); });
+  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ vals[k] = toPT($(k).value); save(); queue(k, vals[k]); render(); }); });
+  $('tz').value = OFF ? 'ET' : 'PT';
+  $('tz').addEventListener('change', function(){ OFF = $('tz').value === 'ET' ? 180 : 0; try { localStorage.setItem('sched-tz', $('tz').value); } catch(e){} paint(); render(); });
   $('clear').addEventListener('click', function(){
     try { localStorage.removeItem(KEY); } catch(e){}
-    IDS.forEach(function(k){ $(k).value = ''; queue(k, ''); }); render();
+    IDS.forEach(function(k){ vals[k] = ''; queue(k, ''); }); paint(); render();
   });
   render(); setInterval(render, 60000);
   if (CODE){ status('Connecting\u2026'); pull(); setInterval(pull, 30000); document.addEventListener('visibilitychange', function(){ if (!document.hidden) pull(); }); }
