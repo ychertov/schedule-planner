@@ -117,7 +117,8 @@ function plan(i){
   // All times are stored in Pacific time. The display can be shifted to Eastern for travel.
   var PT = 'America/Los_Angeles';
   function ptParts(){ var o = {}; new Intl.DateTimeFormat('en-US', {timeZone: PT, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).forEach(function(x){ o[x.type] = x.value; }); return o; }
-  var p0 = ptParts(), DAY = p0.year + '-' + p0.month + '-' + p0.day, KEY = 'sched-plan:' + DAY;
+  function today(){ var o = ptParts(); return o.year + '-' + o.month + '-' + o.day; }
+  var DAY = today(), KEY = 'sched-plan:' + DAY;
   var OFF = 0; try { OFF = localStorage.getItem('sched-tz') === 'ET' ? 180 : 0; } catch(e){}
   var vals = {};
   // Shared storage: Firebase Realtime Database over REST. The family code is kept per device, never in this file.
@@ -125,9 +126,11 @@ function plan(i){
   var CODE = null;
   try {
     var hm = location.hash.match(/k=([A-Za-z0-9]{24,})/);
-    if (hm){ localStorage.setItem('sched-code', hm[1]); history.replaceState(null, '', location.pathname + location.search); }
-    CODE = localStorage.getItem('sched-code');
+    if (hm){ CODE = hm[1]; localStorage.setItem('sched-code', CODE); }
+    else { CODE = localStorage.getItem('sched-code'); }
   } catch(e){}
+  // Keep the code in the address bar too, so a refresh still syncs if the browser has cleared its storage.
+  try { if (CODE && !/k=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#k=' + CODE); } catch(e){}
   function dayUrl(){ return DB + '/plans/' + CODE + '/days/' + DAY + '.json'; }
   function setUrl(){ return DB + '/plans/' + CODE + '/settings.json'; }
   var pending = {}, pushTimer = null;
@@ -151,7 +154,14 @@ function plan(i){
     });
     if (changed){ save(); paint(); render(); }
   }
+  // A tab left open overnight must move to the new day.
+  function rollDay(){
+    var t = today(); if (t === DAY) return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); render();
+  }
   function pull(){
+    rollDay();
     if (!CODE) return;
     fetch(dayUrl()).then(function(r){ if (!r.ok) throw r.status; return r.json(); })
       .then(function(o){ applyRemote(o); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
@@ -241,7 +251,9 @@ function plan(i){
     try { localStorage.removeItem(KEY); } catch(e){}
     IDS.forEach(function(k){ vals[k] = ''; queue(k, ''); }); paint(); render();
   });
-  render(); setInterval(render, 60000);
+  render(); setInterval(function(){ rollDay(); render(); }, 60000);
+  window.addEventListener('pageshow', function(){ rollDay(); render(); if (CODE) pull(); });
+  window.addEventListener('focus', function(){ if (CODE) pull(); });
   if (CODE){ status('Connecting\u2026'); pull(); setInterval(pull, 30000); document.addEventListener('visibilitychange', function(){ if (!document.hidden) pull(); }); }
   else status('Not syncing: this phone only. Open the shared link once to connect.');
 })();
