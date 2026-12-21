@@ -71,7 +71,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // Bedtime = wake + target awake time + actual nap time. The last window absorbs any drift
 // in windows 1 and 2, held between 3:30 and 4:15. Earliest bedtime 5:30 pm.
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
-var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 210, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
+var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
@@ -227,7 +227,14 @@ function plan(i){
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
-  IDS.forEach(function(k){ $(k).addEventListener('input', function(){ vals[k] = toPT($(k).value); save(); queue(k, vals[k]); render(); }); });
+  IDS.forEach(function(k){ $(k).addEventListener('input', function(){
+    vals[k] = toPT($(k).value);
+    // Last night's bedtime is in the evening: read a morning time as the same time pm.
+    if (k === 'bedLast' && vals[k] && tm(vals[k]) < 12*60){ vals[k] = hhmm(tm(vals[k]) + 12*60); }
+    save(); queue(k, vals[k]); render();
+  }); });
+  $('bedLast').addEventListener('change', function(){ $('bedLast').value = fromPT(vals.bedLast || ''); });
+  $('bedLast').addEventListener('blur', function(){ $('bedLast').value = fromPT(vals.bedLast || ''); });
   $('tz').value = OFF ? 'ET' : 'PT';
   $('tz').addEventListener('change', function(){ OFF = $('tz').value === 'ET' ? 180 : 0; try { localStorage.setItem('sched-tz', $('tz').value); } catch(e){} paint(); render(); });
   $('clear').addEventListener('click', function(){
