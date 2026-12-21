@@ -105,7 +105,6 @@ function plan(i){
     } else bed = Math.min(floor, (cat ? cat.end : n2e) + (cat ? CAT_LAST_MAX : LAST_MAX));
   }
   var lastEnd = cat ? cat.end : n2e;
-  bed = Math.round(bed / 5) * 5;
   var naptot = len1 + len2 + (cat ? cat.end - cat.start : 0);
   return {mode: mode, n1s: n1s, n1e: n1e, n2s: n2s, n2e: n2e, cat: cat, bed: bed, bedWindow: bed - lastEnd, flags: flags,
           cap: cap, cap2: cap2, lost: lost, len1: len1, len2: len2, naptot: naptot, awake: bed - i.wake - naptot, target: target};
