@@ -73,7 +73,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
-var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, NAP2_HALF = 40, WAKE_BY = 6*60+45;
+var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = DEF[mode], flags = [];
@@ -93,9 +93,13 @@ function plan(i){
   var n1e = i.a1e != null ? i.a1e : n1s + Math.min(i.nap1, cap);
   var len1 = n1e - n1s;
   if (i.exp){ cap2 = Math.min(cap2, Math.max(45, EXP_TOTAL - len1)); }
+  // Nap 1 started early: carry up to 15 min of the missing wake time into window 2 (the last window absorbs the rest).
+  // Not after a short nap 1, when she is already carrying extra tiredness.
+  var w2 = d.w2;
+  if (i.a1s != null && !(i.a1e != null && len1 < NAP1_OK)) w2 += Math.min(W2_CARRY, Math.max(0, d.w1 - cut1 - (i.a1s - i.wake)));
   var nap2By = i.wake + NAP2_BY_OFF;
-  var n2s = i.a2s != null ? i.a2s : Math.min(n1e + d.w2, Math.max(nap2By, n1e + 180));
-  if (i.a2s == null && n1e + d.w2 > n2s) flags.push('nap2by');
+  var n2s = i.a2s != null ? i.a2s : Math.min(n1e + w2, Math.max(nap2By, n1e + 180));
+  if (i.a2s == null && n1e + w2 > n2s) flags.push('nap2by');
   var n2e = i.a2e != null ? i.a2e : n2s + Math.min(i.nap2, cap2);
   var len2 = n2e - n2s, lost = len1 <= 0 || len2 <= 0;
   var cat = null;
