@@ -73,7 +73,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
-var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_HALF = 40, WAKE_BY = 6*60+45;
+var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = DEF[mode], flags = [];
@@ -81,10 +81,14 @@ function plan(i){
   if (i.exp){ cap = Math.min(cap, 70); }
   // Nap 1 ran 30 min or more past its cap: halve nap 2 to 0:40 so the day's nap total stays about the same.
   if (i.a1s != null && i.a1e != null && i.a1e - i.a1s >= cap + OVERSLEEP){ cap2 = Math.min(cap2, NAP2_HALF); flags.push('nap2half'); }
+  // Short nap 1 (under 55 min): let nap 2 run until the day's naps reach 2:40, never past 2:00.
+  var base2 = cap2, long2 = !i.exp && i.a1s != null && i.a1e != null && i.a1e > i.a1s && i.a1e - i.a1s < NAP1_OK;
+  if (long2){ cap2 = Math.max(cap2, Math.min(NAP2_LONG, NAP_TOTAL - (i.a1e - i.a1s))); flags.push('nap2long'); }
+  var nap2 = long2 ? cap2 : i.nap2;
   // Late day, first cut: shorten window 1 by up to 15 min and lower the awake target to match.
   // Once nap 1 is logged, only the time window 1 was actually short counts.
   var est1 = i.a1s != null && i.a1e != null ? i.a1e - i.a1s : Math.min(i.nap1, cap);
-  var est2 = i.a2s != null && i.a2e != null ? i.a2e - i.a2s : Math.min(i.nap2, cap2);
+  var est2 = i.a2s != null && i.a2e != null ? i.a2e - i.a2s : Math.min(nap2, cap2);
   var over = i.wake + target + est1 + est2 - LATEST_BED;
   var cut1 = Math.max(0, Math.min(over, W1_FLEX, i.a1s != null ? Math.max(0, i.wake + d.w1 - i.a1s) : W1_FLEX));
   if (i.acs != null) cut1 = 0;
@@ -100,7 +104,7 @@ function plan(i){
   var nap2By = i.wake + NAP2_BY_OFF;
   var n2s = i.a2s != null ? i.a2s : Math.min(n1e + w2, Math.max(nap2By, n1e + 180));
   if (i.a2s == null && n1e + w2 > n2s) flags.push('nap2by');
-  var n2e = i.a2e != null ? i.a2e : n2s + Math.min(i.nap2, cap2);
+  var n2e = i.a2e != null ? i.a2e : n2s + Math.min(nap2, cap2);
   var len2 = n2e - n2s, lost = len1 <= 0 || len2 <= 0;
   var cat = null;
   if (i.acs != null){ cat = {start: i.acs, end: i.ace != null ? i.ace : i.acs + i.cat}; }
@@ -119,6 +123,11 @@ function plan(i){
         var shift = Math.max(0, Math.min(bed - LATEST_BED, n2s - (n1e + W2_MIN)));
         n2s -= shift; n2e -= shift; bed = Math.max(bed - shift, n2e + LAST_MIN);
       }
+    }
+    if (long2){
+      // The extra time is only given while bedtime can still hold.
+      cap2 = Math.max(base2, Math.min(cap2, LATEST_BED - LAST_MIN - n2s));
+      if (i.a2e == null && len2 > cap2){ n2e = n2s + cap2; len2 = cap2; naps = len1 + len2; bed = Math.max(n2e + LAST_MIN, Math.min(bed, n2e + LAST_MAX)); }
     }
     if (bed > LATEST_BED) bed = Math.max(n2e + LAST_MIN, LATEST_BED);
   }
@@ -260,6 +269,7 @@ function plan(i){
     day.innerHTML = rows;
     if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
     if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
+    if (p.flags.indexOf('nap2long') >= 0 && v.a2e == null) warn.push('Short nap 1: nap 2 can run up to ' + dur(p.cap2) + '.');
     if (p.flags.indexOf('nap2half') >= 0 && v.a2e == null) warn.push('Long nap 1: cap nap 2 at ' + dur(p.cap2) + '.');
     if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts within 9 hours of waking.');
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
