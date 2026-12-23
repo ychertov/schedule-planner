@@ -73,12 +73,14 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
-var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, WAKE_BY = 6*60+45;
+var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = DEF[mode], flags = [];
   var target = d.w1 + d.w2 + d.w3, cap = d.cap, cap2 = d.cap2;
   if (i.exp){ cap = Math.min(cap, 70); }
+  // Nap 1 ran 30 min or more past its cap: halve nap 2 to 0:40 so the day's nap total stays about the same.
+  if (i.a1s != null && i.a1e != null && i.a1e - i.a1s >= cap + OVERSLEEP){ cap2 = Math.min(cap2, NAP2_HALF); flags.push('nap2half'); }
   // Late day, first cut: shorten window 1 by up to 15 min and lower the awake target to match.
   // Once nap 1 is logged, only the time window 1 was actually short counts.
   var est1 = i.a1s != null && i.a1e != null ? i.a1e - i.a1s : Math.min(i.nap1, cap);
@@ -251,6 +253,7 @@ function plan(i){
     day.innerHTML = rows;
     if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
     if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
+    if (p.flags.indexOf('nap2half') >= 0 && v.a2e == null) warn.push('Long nap 1: cap nap 2 at ' + dur(p.cap2) + '.');
     if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts within 9 hours of waking.');
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before ' + fmt(285) + '): windows are about 15 min shorter today.');
