@@ -105,21 +105,18 @@ function plan(i){
   var naps = len1 + len2 + (cat ? cat.end - cat.start : 0);
   var bed = cat ? bedFrom(cat.end, naps, CAT_LAST_MIN, CAT_LAST_MAX) : bedFrom(n2e, naps, LAST_MIN, LAST_MAX);
   if (cat) flags.push('catnap');
-  // Late day, after window 1: nap 2 capped down to 1:10, then window 2 to 3:15, then the last window to 3:45.
+  // Late day, after window 1: cut window 2 to 3:15, then the last window to 3:45, then cap nap 2 down to 1:10.
   if (!cat && !lost){
-    var room = LATEST_BED - (i.wake + target + len1);
-    if (room < cap2){
-      cap2 = Math.min(cap2, Math.max(NAP2_MIN, room));
-      if (i.a2e == null && len2 > cap2){ n2e = n2s + cap2; len2 = cap2; naps = len1 + len2; bed = bedFrom(n2e, naps, LAST_MIN, LAST_MAX); }
-    }
     if (bed > LATEST_BED){
       flags.push('latest');
       if (i.a2s == null){
         var shift = Math.max(0, Math.min(bed - LATEST_BED, n2s - (n1e + W2_MIN)));
         n2s -= shift; n2e -= shift; bed = Math.max(bed - shift, n2e + LAST_MIN);
       }
-      if (bed > LATEST_BED) bed = Math.max(n2e + LAST_MIN, LATEST_BED);
     }
+    cap2 = Math.min(cap2, Math.max(NAP2_MIN, LATEST_BED - LAST_MIN - n2s));
+    if (i.a2e == null && len2 > cap2){ n2e = n2s + cap2; len2 = cap2; naps = len1 + len2; }
+    if (bed > LATEST_BED) bed = Math.max(n2e + LAST_MIN, LATEST_BED);
   }
   var floor = lost ? LOST_FLOOR : BED_FLOOR;
   if (bed < floor){
@@ -222,7 +219,7 @@ function plan(i){
     }
     pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
     var bl = tm(vals.bedLast);
-    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, nap1: 70, nap2: 70, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
+    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, nap1: 80, nap2: 80, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
     var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
       {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
       {k:'n2', name:'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
