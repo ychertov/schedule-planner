@@ -73,7 +73,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
-var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, NAP2_MIN = 70, W2_MIN = 195, WAKE_BY = 6*60+45;
+var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = DEF[mode], flags = [];
@@ -105,7 +105,7 @@ function plan(i){
   var naps = len1 + len2 + (cat ? cat.end - cat.start : 0);
   var bed = cat ? bedFrom(cat.end, naps, CAT_LAST_MIN, CAT_LAST_MAX) : bedFrom(n2e, naps, LAST_MIN, LAST_MAX);
   if (cat) flags.push('catnap');
-  // Late day, after window 1: cut window 2 to 3:15, then the last window to 3:45, then cap nap 2 down to 1:10.
+  // Late day, after window 1: cut window 2 to 3:15, then the last window to 3:45. Nap 2 is never cut.
   if (!cat && !lost){
     if (bed > LATEST_BED){
       flags.push('latest');
@@ -114,8 +114,6 @@ function plan(i){
         n2s -= shift; n2e -= shift; bed = Math.max(bed - shift, n2e + LAST_MIN);
       }
     }
-    cap2 = Math.min(cap2, Math.max(NAP2_MIN, LATEST_BED - LAST_MIN - n2s));
-    if (i.a2e == null && len2 > cap2){ n2e = n2s + cap2; len2 = cap2; naps = len1 + len2; }
     if (bed > LATEST_BED) bed = Math.max(n2e + LAST_MIN, LATEST_BED);
   }
   var floor = lost ? LOST_FLOOR : BED_FLOOR;
@@ -252,7 +250,7 @@ function plan(i){
     }
     day.innerHTML = rows;
     if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
-    if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.' + (p.cap2 < 80 && v.a2e == null ? ' Cap nap 2 at ' + dur(p.cap2) + '.' : ''));
+    if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
     if (p.flags.indexOf('nap2by') >= 0) warn.push('Window 2 shortened so nap 2 starts within 9 hours of waking.');
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before ' + fmt(285) + '): windows are about 15 min shorter today.');
