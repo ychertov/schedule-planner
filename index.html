@@ -177,7 +177,7 @@ function plan(i){
     var changed = false;
     IDS.forEach(function(k){
       if (k in pending || document.activeElement === $(k)) return;
-      var v = o[k] || '';
+      var v = norm(k, o[k] || '');
       if ((vals[k] || '') !== v){ vals[k] = v; changed = true; }
     });
     if (changed){ save(); paint(); render(); }
@@ -202,13 +202,16 @@ function plan(i){
   function hhmm(m){ m = ((Math.round(m) % 1440) + 1440) % 1440; return ('0' + Math.floor(m/60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
   function toPT(v){ return v ? hhmm(tm(v) - OFF) : ''; }
   function fromPT(v){ return v ? hhmm(tm(v) + OFF) : ''; }
+  // Phone pickers start on the current am/pm. Each box only accepts one 12-hour range (Pacific), so am/pm is always worked out.
+  var FROM = {bedLast: 720, wake: 0, a1s: 360, a1e: 360, a2s: 540, a2e: 540, acs: 540, ace: 540};
+  function norm(k, v){ if (!v) return ''; var m = tm(v) % 720; while (m < FROM[k]) m += 720; return hhmm(m); }
   function paint(){ IDS.forEach(function(k){ if (document.activeElement !== $(k)) $(k).value = fromPT(vals[k] || ''); }); }
   function fmt(m){ m = ((Math.round(m + OFF) % 1440) + 1440) % 1440; var h = Math.floor(m/60), mm = m % 60, ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }
   function dur(m){ m = Math.round(m); return Math.floor(m/60) + ':' + ('0' + (m % 60)).slice(-2); }
   function now(){ var o = ptParts(); return +o.hour * 60 + +o.minute; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(vals)); } catch(e){} }
   function load(){
-    try { var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) IDS.forEach(function(k){ if (o[k]) vals[k] = o[k]; }); } catch(e){}
+    try { var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) IDS.forEach(function(k){ if (o[k]) vals[k] = norm(k, o[k]); }); } catch(e){}
     paint();
   }
   function render(){
@@ -267,14 +270,12 @@ function plan(i){
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
-  IDS.forEach(function(k){ $(k).addEventListener('input', function(){
-    vals[k] = toPT($(k).value);
-    // Last night's bedtime is in the evening: read a morning time as the same time pm.
-    if (k === 'bedLast' && vals[k] && tm(vals[k]) < 12*60){ vals[k] = hhmm(tm(vals[k]) + 12*60); }
-    save(); queue(k, vals[k]); render();
-  }); });
-  $('bedLast').addEventListener('change', function(){ $('bedLast').value = fromPT(vals.bedLast || ''); });
-  $('bedLast').addEventListener('blur', function(){ $('bedLast').value = fromPT(vals.bedLast || ''); });
+  IDS.forEach(function(k){
+    $(k).addEventListener('input', function(){ vals[k] = norm(k, toPT($(k).value)); save(); queue(k, vals[k]); render(); });
+    var show = function(){ var x = fromPT(vals[k] || ''); if ($(k).value && $(k).value !== x) $(k).value = x; };
+    if (/Android/i.test(navigator.userAgent)) $(k).addEventListener('change', show);
+    $(k).addEventListener('blur', show);
+  });
   $('tz').value = OFF ? 'ET' : 'PT';
   $('tz').addEventListener('change', function(){ OFF = $('tz').value === 'ET' ? 180 : 0; try { localStorage.setItem('sched-tz', $('tz').value); } catch(e){} paint(); render(); });
   $('clear').addEventListener('click', function(){
