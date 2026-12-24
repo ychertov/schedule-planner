@@ -63,8 +63,10 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
   <button id="clear" type="button">Clear today's data (all phones)</button>
 
   <h2>Experiments</h2>
-  <label class="exp"><input type="checkbox" id="early"> Earliest waking (today only)</label>
-  <p class="expnote">Shortest wake windows, for the earliest bedtime tonight. Turns itself off tomorrow.</p>
+  <label class="exp"><input type="checkbox" class="early" value="300"> <span></span></label>
+  <label class="exp"><input type="checkbox" class="early" value="315"> <span></span></label>
+  <label class="exp"><input type="checkbox" class="early" value="330"> <span></span></label>
+  <p class="expnote">For an early start. Sets tonight&rsquo;s bedtime for about 10 hours of sleep. Turns itself off tomorrow.</p>
   <label class="exp"><input type="checkbox" id="exp"> Cap total naps at 2:15</label>
   <p class="expnote">Off for now. When on, nap 1 is capped at 1:10 and nap 2 at whatever is left of 2:15. Run it for 10 nights and compare her median wake with 5:08.</p>
 </main>
@@ -74,20 +76,21 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // Bedtime = wake + target awake time + actual nap time. The last window absorbs any drift
 // in windows 1 and 2, held between 3:45 and 4:15. Bed aims for 6:45 to 8:00 pm.
 var DEF = {normal:{w1:210,w2:210,w3:225,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
-// Earliest waking: shortest windows, fixed last window, no 6:45 pm bedtime aim.
+// Early start tomorrow: shorter windows, bedtime 10 hours before the target wake, nap 2 trimmed (to 0:45 at least) if needed.
+var NIGHT = 600, NAP2_FLOOR = 45;
 var EARLY = {w1:210,w2:195,w3:225,cap:80,cap2:80};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 0, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
-  var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = i.early ? EARLY : DEF[mode], flags = [];
+  var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = i.wakeAt ? EARLY : DEF[mode], flags = [];
   var target = d.w1 + d.w2 + d.w3, cap = d.cap, cap2 = d.cap2;
   if (i.exp){ cap = Math.min(cap, 70); }
   // Nap 1 ran 30 min or more past its cap: halve nap 2 to 0:40 so the day's nap total stays about the same.
   if (i.a1s != null && i.a1e != null && i.a1e - i.a1s >= cap + OVERSLEEP){ cap2 = Math.min(cap2, NAP2_HALF); flags.push('nap2half'); }
   // Short nap 1 (under 55 min): let nap 2 run until the day's naps reach 2:40, never past 2:00. The estimate stays at her usual length.
-  var base2 = cap2, long2 = !i.exp && !i.early && i.a1s != null && i.a1e != null && i.a1e > i.a1s && i.a1e - i.a1s < NAP1_OK;
+  var base2 = cap2, long2 = !i.exp && i.a1s != null && i.a1e != null && i.a1e > i.a1s && i.a1e - i.a1s < NAP1_OK;
   if (long2){ cap2 = Math.max(cap2, Math.min(NAP2_LONG, NAP_TOTAL - (i.a1e - i.a1s))); flags.push('nap2long'); }
   // Late day, optional first cut: shorten window 1 by up to W1_FLEX (0 now: nap 1 fails more below 3:25).
   // Once nap 1 is logged, only the time window 1 was actually short counts.
@@ -104,7 +107,7 @@ function plan(i){
   // Nap 1 started early: carry up to 15 min of the missing wake time into window 2 (the last window absorbs the rest).
   // Not after a short nap 1, when she is already carrying extra tiredness.
   var w2 = d.w2;
-  if (!i.early && i.a1s != null && !(i.a1e != null && len1 < NAP1_OK)) w2 += Math.min(W2_CARRY, Math.max(0, d.w1 - cut1 - (i.a1s - i.wake)));
+  if (!i.wakeAt && i.a1s != null && !(i.a1e != null && len1 < NAP1_OK)) w2 += Math.min(W2_CARRY, Math.max(0, d.w1 - cut1 - (i.a1s - i.wake)));
   var nap2By = i.wake + NAP2_BY_OFF;
   var n2s = i.a2s != null ? i.a2s : Math.min(n1e + w2, Math.max(nap2By, n1e + 180));
   if (i.a2s == null && n1e + w2 > n2s) flags.push('nap2by');
@@ -117,10 +120,18 @@ function plan(i){
     return Math.min(Math.max(b, lastEnd + lo), lastEnd + hi);
   }
   var naps = len1 + len2 + (cat ? cat.end - cat.start : 0);
-  var bed = cat ? bedFrom(cat.end, naps, CAT_LAST_MIN, CAT_LAST_MAX) : bedFrom(n2e, naps, LAST_MIN, i.early ? LAST_MIN : LAST_MAX);
+  var bed = cat ? bedFrom(cat.end, naps, CAT_LAST_MIN, CAT_LAST_MAX) : bedFrom(n2e, naps, LAST_MIN, LAST_MAX);
   if (cat) flags.push('catnap');
+  if (i.wakeAt && !cat && !lost){
+    var aim = i.wakeAt + 1440 - NIGHT;
+    if (i.a2s == null) n2s = n1e + Math.max(d.w2, Math.min(DEF.normal.w2, aim - LAST_MIN - Math.min(i.nap2, cap2) - n1e));
+    cap2 = Math.min(cap2, Math.max(NAP2_FLOOR, aim - LAST_MIN - n2s));
+    if (i.a2e == null) n2e = n2s + Math.min(i.nap2, cap2);
+    len2 = n2e - n2s; naps = len1 + len2;
+    bed = Math.min(Math.max(aim, n2e + LAST_MIN), n2e + LAST_MAX);
+  }
   // Late day, after window 1: cut window 2 to 3:15, then the last window to 3:45. Nap 2 is never cut.
-  if (!cat && !lost){
+  if (!cat && !lost && !i.wakeAt){
     if (bed > LATEST_BED){
       flags.push('latest');
       if (i.a2s == null){
@@ -145,7 +156,7 @@ function plan(i){
   }
   var lastEnd = cat ? cat.end : n2e;
   // Early day: stretch the last window (never past its maximum) toward a 6:45 pm bedtime.
-  if (!lost && !i.early && bed < EARLIEST_BED) bed = Math.max(bed, Math.min(EARLIEST_BED, lastEnd + (cat ? CAT_LAST_MAX : LAST_MAX)));
+  if (!lost && !i.wakeAt && bed < EARLIEST_BED) bed = Math.max(bed, Math.min(EARLIEST_BED, lastEnd + (cat ? CAT_LAST_MAX : LAST_MAX)));
   var naptot = len1 + len2 + (cat ? cat.end - cat.start : 0);
   return {mode: mode, n1s: n1s, n1e: n1e, n2s: n2s, n2e: n2e, cat: cat, bed: bed, bedWindow: bed - lastEnd, flags: flags,
           cap: cap, cap2: cap2, lost: lost, len1: len1, len2: len2, naptot: naptot, awake: bed - i.wake - naptot, target: target};
@@ -163,7 +174,12 @@ function plan(i){
   var OFF = 0; try { OFF = localStorage.getItem('sched-tz') === 'ET' ? 180 : 0; } catch(e){}
   var vals = {}, earlyDay = '';
   try { earlyDay = localStorage.getItem('sched-early') || ''; } catch(e){}
-  function setEarly(d){ earlyDay = d; try { localStorage.setItem('sched-early', d); } catch(e){} $('early').checked = earlyDay === DAY; render(); }
+  // earlyDay is "day|minutes", for example 2026-12-24|315.
+  var EB = [].slice.call(document.querySelectorAll('.early'));
+  function wakeAt(day){ var p = earlyDay.split('|'); return p[0] === day && +p[1] ? +p[1] : null; }
+  function markEarly(){ var t = wakeAt(DAY); EB.forEach(function(x){ x.checked = +x.value === t; }); }
+  function setEarly(d){ earlyDay = d; try { localStorage.setItem('sched-early', d); } catch(e){} markEarly(); render(); }
+  function yesterday(){ var a = DAY.split('-'), x = new Date(Date.UTC(+a[0], a[1] - 1, a[2] - 1)); return x.toISOString().slice(0, 10); }
   // Shared storage: Firebase Realtime Database over REST. The family code is kept per device, never in this file.
   var DB = 'https://schedule-planner-90b0f-default-rtdb.firebaseio.com';
   var CODE = null;
@@ -201,13 +217,14 @@ function plan(i){
   function rollDay(){
     var t = today(); if (t === DAY) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); $('early').checked = earlyDay === DAY; render();
+    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); markEarly(); render();
   }
   function pull(){
     rollDay();
     if (!CODE) return;
+    var forDay = DAY;
     fetch(dayUrl()).then(function(r){ if (!r.ok) throw r.status; return r.json(); })
-      .then(function(o){ applyRemote(o); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
+      .then(function(o){ if (forDay !== DAY) return; applyRemote(o); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
       .catch(function(){ status('Offline: saved on this phone, will sync when back online'); });
     fetch(setUrl()).then(function(r){ return r.ok ? r.json() : null; }).then(function(o){
       if (o && typeof o.exp === 'boolean' && $('exp').checked !== o.exp){ $('exp').checked = o.exp; try { localStorage.setItem('sched-exp', o.exp ? '1' : '0'); } catch(e){} render(); }
@@ -231,9 +248,10 @@ function plan(i){
     paint();
   }
   function render(){
+    EB.forEach(function(x){ x.nextElementSibling.textContent = 'Wake her at ' + fmt(+x.value) + ' tomorrow'; });
     var wake = tm(vals.wake);
     var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
-    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her by ' + fmt(WAKE_BY) + '.' : 'Add this morning\u2019s wake time below.'; return; }
+    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her ' + (wakeAt(yesterday()) ? 'at ' + fmt(wakeAt(yesterday())) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.'; return; }
     var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm(vals[k]); });
     var warn = [];
     function pair(s, e, name){
@@ -242,7 +260,7 @@ function plan(i){
     }
     pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
     var bl = tm(vals.bedLast);
-    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, early: earlyDay === DAY, nap1: 80, nap2: 80, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
+    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, wakeAt: wakeAt(DAY), nap1: 80, nap2: 80, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
     var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
       {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
       {k:'n2', name:'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
@@ -274,7 +292,7 @@ function plan(i){
       rows += '<li class="' + cls + '"><span>' + x.name + '</span><span>' + txt + '</span></li>';
     }
     day.innerHTML = rows;
-    if (earlyDay === DAY) warn.push('Earliest waking on: shortest windows today.');
+    if (wakeAt(DAY)) warn.push('Early start: wake her at ' + fmt(wakeAt(DAY)) + ' tomorrow.');
     if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
     if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
     if (p.flags.indexOf('nap2long') >= 0 && v.a2e == null) warn.push('Short nap 1: nap 2 can run up to ' + dur(p.cap2) + '.');
@@ -287,8 +305,8 @@ function plan(i){
   }
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
-  $('early').checked = earlyDay === DAY;
-  $('early').addEventListener('change', function(){ setEarly($('early').checked ? DAY : ''); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({early: earlyDay})}).catch(function(){}); });
+  markEarly();
+  EB.forEach(function(x){ x.addEventListener('change', function(){ setEarly(x.checked ? DAY + '|' + x.value : ''); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({early: earlyDay})}).catch(function(){}); }); });
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
   IDS.forEach(function(k){
     $(k).addEventListener('input', function(){ vals[k] = norm(k, toPT($(k).value)); save(); queue(k, vals[k]); render(); });
