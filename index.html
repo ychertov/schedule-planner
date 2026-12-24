@@ -68,12 +68,13 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 </main>
 <script>
 // LOGIC START
+// Normal target is 10:45 awake (3:30, 3:30, 3:45): her nights ran longest after 10:30 to 11:00 awake.
 // Bedtime = wake + target awake time + actual nap time. The last window absorbs any drift
 // in windows 1 and 2, held between 3:45 and 4:15. Bed aims for 6:45 to 8:00 pm.
-var DEF = {normal:{w1:225,w2:210,w3:240,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
+var DEF = {normal:{w1:210,w2:210,w3:225,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
-var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 15, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
+var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 0, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
 function plan(i){
   var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = DEF[mode], flags = [];
@@ -84,7 +85,7 @@ function plan(i){
   // Short nap 1 (under 55 min): let nap 2 run until the day's naps reach 2:40, never past 2:00. The estimate stays at her usual length.
   var base2 = cap2, long2 = !i.exp && i.a1s != null && i.a1e != null && i.a1e > i.a1s && i.a1e - i.a1s < NAP1_OK;
   if (long2){ cap2 = Math.max(cap2, Math.min(NAP2_LONG, NAP_TOTAL - (i.a1e - i.a1s))); flags.push('nap2long'); }
-  // Late day, first cut: shorten window 1 by up to 15 min and lower the awake target to match.
+  // Late day, optional first cut: shorten window 1 by up to W1_FLEX (0 now: nap 1 fails more below 3:25).
   // Once nap 1 is logged, only the time window 1 was actually short counts.
   var est1 = i.a1s != null && i.a1e != null ? i.a1e - i.a1s : Math.min(i.nap1, cap);
   var est2 = i.a2s != null && i.a2e != null ? i.a2e - i.a2s : Math.min(i.nap2, cap2);
