@@ -75,7 +75,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // in windows 1 and 2, held between 3:45 and 4:15. Bed aims for 6:45 to 8:00 pm.
 var DEF = {normal:{w1:210,w2:210,w3:225,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 // Earliest waking: shortest windows, fixed last window, no 6:45 pm bedtime aim.
-var EARLY = {w1:195,w2:195,w3:225,cap:80,cap2:80};
+var EARLY = {w1:210,w2:195,w3:225,cap:80,cap2:80};
 var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 0, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
