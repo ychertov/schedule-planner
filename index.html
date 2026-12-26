@@ -56,6 +56,9 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
     <label>Catnap start<input type="time" id="acs"></label>
     <label>Catnap end<input type="time" id="ace"></label>
   </div>
+  <label class="tz">Schedule mode
+    <select id="mode"><option value="steady">Steady: protect night sleep</option><option value="later">Later: push her day back</option></select>
+  </label>
   <label class="tz">Show times in
     <select id="tz"><option value="PT">Pacific (PT)</option><option value="ET">Eastern (ET), 3 hours ahead</option></select>
   </label>
@@ -83,8 +86,12 @@ var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 0, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP2_LONG = 120, NAP_TOTAL = 160, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
+// Later mode: pull the day toward a 6:00 am Pacific start. The day counts from 6:00 if she wakes before it,
+// but window 1 never passes 4:00 of real awake time. Wakes before 4:45 still use the recovery windows.
+var ANCHOR = 360, LATER = {w1:225,w2:210,w3:240,cap:80,cap2:80};
+function laterDef(wake){ return Object.assign({}, LATER, {w1: Math.min(MAX_W1_AWAKE, Math.max(DEF.normal.w1, ANCHOR + LATER.w1 - wake))}); }
 function plan(i){
-  var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = i.wakeAt ? EARLY : DEF[mode], flags = [];
+  var mode = i.mode === 'auto' ? autoMode(i.wake) : i.mode, d = i.wakeAt ? EARLY : i.later && mode === 'normal' ? laterDef(i.wake) : DEF[mode], flags = [];
   var target = d.w1 + d.w2 + d.w3, cap = d.cap, cap2 = d.cap2;
   if (i.exp){ cap = Math.min(cap, 70); }
   // Nap 1 ran 30 min or more past its cap: halve nap 2 to 0:40 so the day's nap total stays about the same.
@@ -174,6 +181,8 @@ function plan(i){
   var OFF = 0; try { OFF = localStorage.getItem('sched-tz') === 'ET' ? 180 : 0; } catch(e){}
   var vals = {}, earlyDay = '';
   try { earlyDay = localStorage.getItem('sched-early') || ''; } catch(e){}
+  var later = false; try { later = localStorage.getItem('sched-mode') === 'later'; } catch(e){}
+  function setMode(m){ later = m === 'later'; try { localStorage.setItem('sched-mode', m); } catch(e){} $('mode').value = later ? 'later' : 'steady'; render(); }
   // earlyDay is "day|minutes", for example 2026-12-24|315.
   var EB = [].slice.call(document.querySelectorAll('.early'));
   function wakeAt(day){ var p = earlyDay.split('|'); return p[0] === day && +p[1] ? +p[1] : null; }
@@ -228,6 +237,7 @@ function plan(i){
       .catch(function(){ status('Offline: saved on this phone, will sync when back online'); });
     fetch(setUrl()).then(function(r){ return r.ok ? r.json() : null; }).then(function(o){
       if (o && typeof o.exp === 'boolean' && $('exp').checked !== o.exp){ $('exp').checked = o.exp; try { localStorage.setItem('sched-exp', o.exp ? '1' : '0'); } catch(e){} render(); }
+      if (o && typeof o.mode === 'string' && (o.mode === 'later') !== later) setMode(o.mode);
       if (o && typeof o.early === 'string' && o.early !== earlyDay) setEarly(o.early);
     }).catch(function(){});
   }
@@ -260,7 +270,7 @@ function plan(i){
     }
     pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
     var bl = tm(vals.bedLast);
-    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, wakeAt: wakeAt(DAY), nap1: 80, nap2: 80, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
+    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, wakeAt: wakeAt(DAY), later: later, nap1: 80, nap2: 80, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
     var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
       {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
       {k:'n2', name:'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
@@ -292,6 +302,7 @@ function plan(i){
       rows += '<li class="' + cls + '"><span>' + x.name + '</span><span>' + txt + '</span></li>';
     }
     day.innerHTML = rows;
+    if (later && now() < 390) warn.push('Keep the lights low until ' + fmt(390) + '.');
     if (wakeAt(DAY)) warn.push('Early start: wake her at ' + fmt(wakeAt(DAY)) + ' tomorrow.');
     if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
     if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
@@ -301,10 +312,13 @@ function plan(i){
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before ' + fmt(285) + '): windows are about 15 min shorter today.');
     if (warn.length){ note.hidden = false; note.textContent = warn.join(' '); }
+    if (later) $('lbl').textContent += ' \u00b7 Later mode';
     if (OFF) $('lbl').textContent += ' \u00b7 Eastern time';
   }
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
+  $('mode').value = later ? 'later' : 'steady';
+  $('mode').addEventListener('change', function(){ setMode($('mode').value); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({mode: $('mode').value})}).catch(function(){}); });
   markEarly();
   EB.forEach(function(x){ x.addEventListener('change', function(){ setEarly(x.checked ? DAY + '|' + x.value : ''); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({early: earlyDay})}).catch(function(){}); }); });
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
