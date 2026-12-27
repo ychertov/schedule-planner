@@ -304,7 +304,7 @@ function plan(i){
       var x = ev[j];
       if (j > 0){ var pv = ev[j-1], pe = pv.end != null ? pv.end : pv.t; rows += '<li class="win"><span>Wake window</span><span>' + dur(x.t - pe) + '</span></li>'; }
       var cls = x === next ? 'next' : (x.logged && (x.end == null || x.endLogged) ? 'done' : '');
-      var txt = x.end == null ? fmt(x.t) : fmt(x.t) + ' \u2013 ' + fmt(x.end) + (x.endLogged ? ' (' + dur(x.end - x.t) + ')' : '');
+      var txt = x.end == null ? fmt(x.t) : fmt(x.t) + ' \u2013 ' + fmt(x.end) + ' (' + dur(x.end - x.t) + ')';
       rows += '<li class="' + cls + '"><span>' + x.name + '</span><span>' + txt + '</span></li>';
     }
     day.innerHTML = rows;
