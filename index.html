@@ -15,6 +15,7 @@ main{max-width:480px;margin:0 auto;padding:28px 16px 48px}
 h1{font-size:44px;line-height:1.05;margin:0;font-weight:700;font-variant-numeric:tabular-nums}
 h1 small{font-size:18px;font-weight:500;color:var(--mute);white-space:nowrap}
 .what{font-size:18px;margin:6px 0 0}
+.alarm{font-size:18px;color:var(--accent);margin:6px 0 0}
 .note{font-size:14px;color:var(--warn);margin:10px 0 0}
 ol{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
 li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -42,6 +43,7 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
   <p class="label" id="lbl">Next sleep</p>
   <h1 id="next">Enter wake time</h1>
   <p class="what" id="what"></p>
+  <p class="alarm" id="alarm" hidden></p>
   <p class="note" id="note" hidden></p>
   <ol id="day"></ol>
 
@@ -264,11 +266,13 @@ function plan(i){
     try { var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) IDS.forEach(function(k){ if (o[k]) vals[k] = norm(k, o[k]); }); } catch(e){}
     paint();
   }
+  // Suggested alarm: 45 min before a nap, 2 min before the latest nap wake, 1:20 before bed, 5 min before the morning limit.
+  function alarm(t, label){ var a = $('alarm'); a.hidden = t == null; if (t != null) a.textContent = label + ' ' + fmt(t); }
   function render(){
     EB.forEach(function(x){ x.nextElementSibling.textContent = 'Wake her at ' + fmt(+x.value) + ' tomorrow'; });
     var wake = tm(vals.wake);
     var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
-    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her ' + (wakeAt(yesterday()) ? 'at ' + fmt(wakeAt(yesterday())) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.'; return; }
+    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her ' + (wakeAt(yesterday()) ? 'at ' + fmt(wakeAt(yesterday())) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.'; var mw = (wakeAt(yesterday()) || WAKE_BY) - 5; alarm(now() < mw ? mw : null, 'Set alarm for'); return; }
     var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm(vals[k]); });
     var warn = [];
     function pair(s, e, name){
@@ -299,6 +303,13 @@ function plan(i){
       $('next').innerHTML = fmt(next.t) + ' <small>(' + dur(next.t - prevEnd) + ' wake window)</small>';
       $('what').textContent = next.t < n && n - next.t < 600 ? 'Running ' + dur(n - next.t) + ' past the plan.' : '';
     }
+    if (napping){
+      var wb = (napping.k === 'n1' ? napping.t + p.cap : napping.k === 'n2' ? napping.t + p.cap2 : napping.end) - 2;
+      alarm(n < wb ? wb : null, 'Set alarm for');
+    } else if (next && next.k === 'bed'){
+      var ba = next.t - 80;
+      if (n < ba) alarm(ba, 'Set alarm for'); else alarm((wakeAt(DAY) || WAKE_BY) - 5, 'Set morning alarm for');
+    } else if (next) alarm(n < next.t - 45 ? next.t - 45 : null, 'Set alarm for');
     var rows = bl != null && bl >= 17*60 ? '<li class="done"><span>Last night</span><span>' + fmt(bl) + ' \u2013 ' + fmt(wake) + ' (' + dur(wake + 1440 - bl) + ')</span></li>' : '';
     for (var j = 0; j < ev.length; j++){
       var x = ev[j];
