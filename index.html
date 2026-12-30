@@ -208,7 +208,7 @@ function plan(i){
   } catch(e){}
   // Keep the code in the address bar too, so a refresh still syncs if the browser has cleared its storage.
   try { if (CODE && !/k=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#k=' + CODE); } catch(e){}
-  function dayUrl(){ return DB + '/plans/' + CODE + '/days/' + DAY + '.json'; }
+  function dayUrl(d){ return DB + '/plans/' + CODE + '/days/' + (d || DAY) + '.json'; }
   function setUrl(){ return DB + '/plans/' + CODE + '/settings.json'; }
   var pending = {}, pushTimer = null;
   function status(t){ $('sync').textContent = t; }
@@ -235,14 +235,26 @@ function plan(i){
   function rollDay(){
     var t = today(); if (t === DAY) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); markEarly(); render();
+    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); markEarly(); render(); if (!CODE) carryOver();
+  }
+  // Tonight's bedtime logged before midnight Pacific on a cleared day belongs to the next morning, so carry it over.
+  var carried = '';
+  function carry(o){
+    if (!o || o.wake || !o.bedLast || vals.bedLast || vals.wake) return;
+    vals.bedLast = norm('bedLast', o.bedLast); save(); queue('bedLast', vals.bedLast); paint(); render();
+  }
+  function carryOver(){
+    if (carried === DAY || vals.bedLast || vals.wake || now() >= 12*60) return;
+    var d = DAY, y = yesterday();
+    if (!CODE){ carried = d; try { carry(JSON.parse(localStorage.getItem('sched-plan:' + y) || 'null')); } catch(e){} return; }
+    fetch(dayUrl(y)).then(function(r){ if (!r.ok) throw r.status; return r.json(); }).then(function(o){ if (d !== DAY) return; carried = d; carry(o); }).catch(function(){});
   }
   function pull(){
     rollDay();
     if (!CODE) return;
     var forDay = DAY;
     fetch(dayUrl()).then(function(r){ if (!r.ok) throw r.status; return r.json(); })
-      .then(function(o){ if (forDay !== DAY) return; applyRemote(o); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
+      .then(function(o){ if (forDay !== DAY) return; applyRemote(o); carryOver(); status('Synced ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})); })
       .catch(function(){ status('Offline: saved on this phone, will sync when back online'); });
     fetch(setUrl()).then(function(r){ return r.ok ? r.json() : null; }).then(function(o){
       if (o && typeof o.exp === 'boolean' && $('exp').checked !== o.exp){ $('exp').checked = o.exp; try { localStorage.setItem('sched-exp', o.exp ? '1' : '0'); } catch(e){} render(); }
@@ -272,7 +284,10 @@ function plan(i){
     EB.forEach(function(x){ x.nextElementSibling.textContent = 'Wake her at ' + fmt(+x.value) + ' tomorrow'; });
     var wake = tm(vals.wake);
     var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
-    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her ' + (wakeAt(yesterday()) ? 'at ' + fmt(wakeAt(yesterday())) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.'; var mw = (wakeAt(yesterday()) || WAKE_BY) - 5; alarm(now() < mw ? mw : null, 'Set alarm for'); return; }
+    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; $('what').textContent = now() < 12*60 ? 'Still asleep? Wake her ' + (wakeAt(yesterday()) ? 'at ' + fmt(wakeAt(yesterday())) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.'; var mw = (wakeAt(yesterday()) || WAKE_BY) - 5;
+      // Evening with no wake time: the day was cleared, so she is down for the night.
+      if (now() >= 17*60) alarm((wakeAt(DAY) || WAKE_BY) - 5, 'Set morning alarm for'); else alarm(now() < mw ? mw : null, 'Set alarm for');
+      return; }
     var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm(vals[k]); });
     var warn = [];
     function pair(s, e, name){
@@ -355,6 +370,7 @@ function plan(i){
   render(); setInterval(function(){ rollDay(); render(); }, 60000);
   window.addEventListener('pageshow', function(){ rollDay(); render(); if (CODE) pull(); });
   window.addEventListener('focus', function(){ if (CODE) pull(); });
+  if (!CODE) carryOver();
   if (CODE){ status('Connecting\u2026'); pull(); setInterval(pull, 30000); document.addEventListener('visibilitychange', function(){ if (!document.hidden) pull(); }); }
   else status('Not syncing: this phone only. Open the shared link once to connect.');
 })();
