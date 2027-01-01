@@ -79,12 +79,12 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
 // LOGIC START
 // Normal target is 10:45 awake (3:30, 3:30, 3:45): her nights ran longest after 10:30 to 11:00 awake.
 // Bedtime = wake + target awake time + actual nap time. The last window absorbs any drift
-// in windows 1 and 2, held between 3:45 and 4:15. Bed aims for 6:45 to 8:00 pm.
+// in windows 1 and 2, held between 3:45 and 4:00 (4:15 only to avoid a very early bedtime). Bed aims for 6:45 to 8:00 pm.
 var DEF = {normal:{w1:210,w2:210,w3:225,cap:80,cap2:80}, recovery:{w1:210,w2:195,w3:225,cap:105,cap2:105}};
 // Early start tomorrow: shorter windows, bedtime 10 hours before the target wake, nap 2 trimmed (to 0:45 at least) if needed.
 var NIGHT = 600, NAP2_FLOOR = 45;
 var EARLY = {w1:210,w2:195,w3:225,cap:80,cap2:80};
-var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
+var MAX_W1_AWAKE = 240, NAP2_BY_OFF = 9*60, LAST_MIN = 225, LAST_MAX = 240, LAST_STRETCH = 255, CAT_LAST_MIN = 150, CAT_LAST_MAX = 195;
 var BED_FLOOR = 17*60+30, LOST_FLOOR = 17*60, CAT_MIN_OFF = 10*60, CAT_MAX_OFF = 10*60+30, EXP_TOTAL = 135;
 var LATEST_BED = 20*60, EARLIEST_BED = 18*60+45, W1_FLEX = 0, W2_MIN = 195, OVERSLEEP = 30, W2_CARRY = 15, NAP1_OK = 55, NAP1_POOR = 45, NAP2_LONG = 120, NAP_TOTAL = 160, FAIL_TOTAL = 90, FAIL_TARGET = 630, NAP2_HALF = 40, WAKE_BY = 6*60+45;
 function autoMode(wake){ return wake < 285 ? 'recovery' : 'normal'; }
@@ -164,15 +164,15 @@ function plan(i){
   }
   var floor = lost || fail ? LOST_FLOOR : BED_FLOOR;
   if (bed < floor){
-    if (!cat && !lost && floor - n2e > LAST_MAX){
+    if (!cat && !lost && floor - n2e > LAST_STRETCH){
       var ce = Math.min(Math.max(n2e + 150 + i.cat, i.wake + CAT_MIN_OFF), i.wake + CAT_MAX_OFF), cs = ce - i.cat;
       if (cs - n2e >= 105){ cat = {start: cs, end: ce}; flags.push('catnap'); bed = Math.max(floor, bedFrom(ce, naps + i.cat, CAT_LAST_MIN, CAT_LAST_MAX)); }
-      else { bed = n2e + LAST_MAX; flags.push('floor'); }
-    } else bed = Math.min(floor, (cat ? cat.end : n2e) + (cat ? CAT_LAST_MAX : LAST_MAX));
+      else { bed = n2e + LAST_STRETCH; flags.push('floor'); }
+    } else bed = Math.min(floor, (cat ? cat.end : n2e) + (cat ? CAT_LAST_MAX : LAST_STRETCH));
   }
   var lastEnd = cat ? cat.end : n2e;
   // Early day: stretch the last window (never past its maximum) toward a 6:45 pm bedtime.
-  if (!lost && !fail && !i.wakeAt && bed < EARLIEST_BED) bed = Math.max(bed, Math.min(EARLIEST_BED, lastEnd + (cat ? CAT_LAST_MAX : LAST_MAX)));
+  if (!lost && !fail && !i.wakeAt && bed < EARLIEST_BED) bed = Math.max(bed, Math.min(EARLIEST_BED, lastEnd + (cat ? CAT_LAST_MAX : LAST_STRETCH)));
   var naptot = len1 + len2 + (cat ? cat.end - cat.start : 0);
   return {mode: mode, n1s: n1s, n1e: n1e, n2s: n2s, n2e: n2e, cat: cat, bed: bed, bedWindow: bed - lastEnd, flags: flags,
           cap: cap, cap2: cap2, lost: lost, len1: len1, len2: len2, naptot: naptot, awake: bed - i.wake - naptot, target: target};
