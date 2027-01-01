@@ -68,6 +68,10 @@ button{margin-top:32px;width:100%;padding:12px;font:inherit;color:var(--mute);ba
   <button id="clear" type="button">Clear today's data (all phones)</button>
 
   <h2>Experiments</h2>
+  <label>Flight day
+    <select id="flight"><option value="">Off</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select>
+  </label>
+  <p class="expnote" style="margin-bottom:12px">Nap 1 ends in time to leave, nap 2 is on the plane, and bedtime is in the car. One day only, then it turns itself off.</p>
   <label class="exp"><input type="checkbox" class="early" value="300"> <span></span></label>
   <label class="exp"><input type="checkbox" class="early" value="315"> <span></span></label>
   <label class="exp"><input type="checkbox" class="early" value="330"> <span></span></label>
@@ -177,6 +181,22 @@ function plan(i){
   return {mode: mode, n1s: n1s, n1e: n1e, n2s: n2s, n2e: n2e, cat: cat, bed: bed, bedWindow: bed - lastEnd, flags: flags,
           cap: cap, cap2: cap2, lost: lost, len1: len1, len2: len2, naptot: naptot, awake: bed - i.wake - naptot, target: target};
 }
+// Flight day (one day only, westbound afternoon flight, Pacific times). Nap 1 must end by 10:15 am, nap 2 is on the
+// plane (up to 2:00, up by 5:00 pm), a catnap is added only if it was short, and bedtime is the car ride at 8:30 pm.
+var FL = {wakeBy: 325, w1: 210, w1min: 195, cap: 80, n1By: 615, leave: 645, plane: 870, cap2: 120, n2By: 1020, bed: 1230, longest: 285, gap: 165, catLast: 1065, catBy: 1125};
+function planFlight(i){
+  var n1s = i.a1s != null ? i.a1s : Math.max(i.wake + FL.w1min, Math.min(i.wake + FL.w1, FL.n1By - FL.cap));
+  var cap = Math.min(FL.cap, Math.max(20, FL.n1By - n1s)), n1e = i.a1e != null ? i.a1e : n1s + cap;
+  var n2s = i.a2s != null ? i.a2s : Math.max(FL.plane, n1e + 120);
+  var cap2 = Math.min(FL.cap2, Math.max(30, FL.n2By - n2s)), n2e = i.a2e != null ? i.a2e : n2s + cap2;
+  var cat = null, flags = ['flight'];
+  if (i.acs != null) cat = {start: i.acs, end: i.ace != null ? i.ace : i.acs + Math.min(80, Math.max(30, FL.catBy - i.acs))};
+  else if (FL.bed - n2e > FL.longest){ var cs = Math.min(FL.catLast, Math.max(FL.plane, n2e + FL.gap)); cat = {start: cs, end: cs + i.cat}; flags.push('flightcat'); }
+  var lastEnd = cat ? cat.end : n2e, bed = Math.max(FL.bed, lastEnd + 90);
+  var len1 = n1e - n1s, len2 = n2e - n2s, naptot = len1 + len2 + (cat ? cat.end - cat.start : 0);
+  return {mode: 'flight', n1s: n1s, n1e: n1e, n2s: n2s, n2e: n2e, cat: cat, bed: bed, bedWindow: bed - lastEnd, flags: flags,
+          cap: cap, cap2: cap2, lost: false, len1: len1, len2: len2, naptot: naptot, awake: bed - i.wake - naptot, target: 0};
+}
 // LOGIC END
 
 (function(){
@@ -198,6 +218,11 @@ function plan(i){
   function markEarly(){ var t = wakeAt(DAY); EB.forEach(function(x){ x.checked = +x.value === t; }); }
   function setEarly(d){ earlyDay = d; try { localStorage.setItem('sched-early', d); } catch(e){} markEarly(); render(); }
   function yesterday(){ var a = DAY.split('-'), x = new Date(Date.UTC(+a[0], a[1] - 1, a[2] - 1)); return x.toISOString().slice(0, 10); }
+  function tomorrow(){ var a = DAY.split('-'), x = new Date(Date.UTC(+a[0], a[1] - 1, +a[2] + 1)); return x.toISOString().slice(0, 10); }
+  // flightDay is the date the flight plan applies to.
+  var flightDay = ''; try { flightDay = localStorage.getItem('sched-flight') || ''; } catch(e){}
+  function markFlight(){ $('flight').value = flightDay === DAY ? 'today' : flightDay === tomorrow() ? 'tomorrow' : ''; }
+  function setFlight(d){ flightDay = d; try { localStorage.setItem('sched-flight', d); } catch(e){} markFlight(); render(); }
   // Shared storage: Firebase Realtime Database over REST. The family code is kept per device, never in this file.
   var DB = 'https://schedule-planner-90b0f-default-rtdb.firebaseio.com';
   var CODE = null;
@@ -235,7 +260,7 @@ function plan(i){
   function rollDay(){
     var t = today(); if (t === DAY) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); markEarly(); render(); if (!CODE) carryOver();
+    DAY = t; KEY = 'sched-plan:' + DAY; vals = {}; pending = {}; load(); markEarly(); markFlight(); render(); if (!CODE) carryOver();
   }
   // Tonight's bedtime logged before midnight Pacific on a cleared day belongs to the next morning, so carry it over.
   var carried = '';
@@ -260,6 +285,7 @@ function plan(i){
       if (o && typeof o.exp === 'boolean' && $('exp').checked !== o.exp){ $('exp').checked = o.exp; try { localStorage.setItem('sched-exp', o.exp ? '1' : '0'); } catch(e){} render(); }
       if (o && typeof o.mode === 'string' && (o.mode === 'later') !== later) setMode(o.mode);
       if (o && typeof o.early === 'string' && o.early !== earlyDay) setEarly(o.early);
+      if (o && typeof o.flight === 'string' && o.flight !== flightDay) setFlight(o.flight);
     }).catch(function(){});
   }
   function tm(v){ if (!v) return null; var p = v.split(':'); return +p[0]*60 + +p[1]; }
@@ -284,9 +310,9 @@ function plan(i){
     EB.forEach(function(x){ x.nextElementSibling.textContent = 'Wake her at ' + fmt(+x.value) + ' tomorrow'; });
     var wake = tm(vals.wake);
     var day = $('day'), note = $('note'); day.innerHTML = ''; note.hidden = true;
-    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; var eve = now() >= 17*60, wk = wakeAt(eve ? DAY : yesterday());
+    if (wake == null){ $('lbl').textContent = 'Next sleep'; $('next').textContent = 'Enter wake time'; var eve = now() >= 17*60, wk = wakeAt(eve ? DAY : yesterday()), fly = flightDay === (eve ? tomorrow() : DAY);
       // Evening with no wake time: the day was cleared, so she is down for the night.
-      $('what').textContent = eve || now() < 12*60 ? 'Still asleep? Wake her ' + (wk ? 'at ' + fmt(wk) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.';
+      $('what').textContent = eve || now() < 12*60 ? 'Still asleep? Wake her ' + (fly ? 'by ' + fmt(FL.wakeBy) : wk ? 'at ' + fmt(wk) : 'by ' + fmt(WAKE_BY)) + '.' : 'Add this morning\u2019s wake time below.';
       putDown(null); return; }
     var v = {}; ['a1s','a1e','a2s','a2e','acs','ace'].forEach(function(k){ v[k] = tm(vals[k]); });
     var warn = [];
@@ -296,12 +322,13 @@ function plan(i){
     }
     pair('a1s','a1e','Nap 1'); pair('a2s','a2e','Nap 2'); pair('acs','ace','Catnap');
     var bl = tm(vals.bedLast);
-    var p = plan({wake: wake, mode: 'auto', exp: $('exp').checked, wakeAt: wakeAt(DAY), later: later, nap1: 999, nap2: 999, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
+    var flying = flightDay === DAY;
+    var p = (flying ? planFlight : plan)({wake: wake, mode: 'auto', exp: $('exp').checked, wakeAt: wakeAt(DAY), later: later, nap1: 999, nap2: 999, cat: 30, a1s: v.a1s, a1e: v.a1e, a2s: v.a2s, a2e: v.a2e, acs: v.acs, ace: v.ace});
     var ev = [{k:'wake', name:'Woke', t:wake, end:null, logged:true},
       {k:'n1', name:'Nap 1', t:p.n1s, end:p.n1e, logged:v.a1s != null, endLogged:v.a1e != null},
-      {k:'n2', name:'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
-    if (p.cat) ev.push({k:'cat', name:'Catnap', t:p.cat.start, end:p.cat.end, logged:v.acs != null, endLogged:v.ace != null});
-    ev.push({k:'bed', name:'Bedtime', t:p.bed, end:null, logged:false});
+      {k:'n2', name:flying ? 'Nap 2 (plane)' : 'Nap 2', t:p.n2s, end:p.n2e, logged:v.a2s != null, endLogged:v.a2e != null}];
+    if (p.cat) ev.push({k:'cat', name:flying ? 'Catnap (plane)' : 'Catnap', t:p.cat.start, end:p.cat.end, logged:v.acs != null, endLogged:v.ace != null});
+    ev.push({k:'bed', name:flying ? 'Bedtime (car)' : 'Bedtime', t:p.bed, end:null, logged:false});
     var n = now(), next = null, napping = null;
     for (var i = 1; i < ev.length; i++){
       var e = ev[i];
@@ -318,7 +345,7 @@ function plan(i){
       $('next').innerHTML = fmt(next.t) + ' <small>(' + dur(next.t - prevEnd) + ' wake window)</small>';
       $('what').textContent = next.t < n && n - next.t < 600 ? 'Running ' + dur(n - next.t) + ' past the plan.' : '';
     }
-    putDown(napping || !next || (next.k === 'bed' && n >= next.t) ? null : next.t - (next.k === 'bed' ? 75 : 45));
+    putDown(napping || !next || (flying && next.k !== 'n1') || (next.k === 'bed' && n >= next.t) ? null : next.t - (next.k === 'bed' ? 75 : 45));
     var rows = bl != null && bl >= 17*60 ? '<li class="done"><span>Last night</span><span>' + fmt(bl) + ' \u2013 ' + fmt(wake) + ' (' + dur(wake + 1440 - bl) + ')</span></li>' : '';
     for (var j = 0; j < ev.length; j++){
       var x = ev[j];
@@ -329,8 +356,12 @@ function plan(i){
     }
     day.innerHTML = rows;
     if (later && now() < 390) warn.push('Keep the lights low until ' + fmt(390) + '.');
-    if (wakeAt(DAY)) warn.push('Early start: wake her at ' + fmt(wakeAt(DAY)) + ' tomorrow.');
-    if ($('exp').checked) warn.push('Nap experiment on: naps capped at 2:15 in total.');
+    if (flying) warn.push('Flight day.' + (v.a2s == null ? ' Leave by ' + fmt(FL.leave) + '.' : ''));
+    if (flying && v.a2e == null) warn.push('If the plane nap is short, a catnap is added.');
+    if (p.flags.indexOf('flightcat') >= 0) warn.push('Short plane nap: try a catnap.');
+    if (flightDay === tomorrow()) warn.push('Flight day tomorrow: wake her by ' + fmt(FL.wakeBy) + '.');
+    if (wakeAt(DAY) && !flying && flightDay !== tomorrow()) warn.push('Early start: wake her at ' + fmt(wakeAt(DAY)) + ' tomorrow.');
+    if ($('exp').checked && !flying) warn.push('Nap experiment on: naps capped at 2:15 in total.');
     if (p.flags.indexOf('latest') >= 0) warn.push('Late day: shortened to hold bedtime near ' + fmt(LATEST_BED) + '.');
     if (p.flags.indexOf('nap2long') >= 0 && v.a2e == null) warn.push('Short nap 1: nap 2 can run up to ' + dur(p.cap2) + '.');
     if (p.flags.indexOf('napfail') >= 0) warn.push('Very short naps today: earlier bedtime.');
@@ -339,13 +370,15 @@ function plan(i){
     if (p.flags.indexOf('catnap') >= 0 && v.acs == null) warn.push('Short naps: a catnap keeps bedtime from landing too early.');
     if (p.mode === 'recovery') warn.push('Early wake (before ' + fmt(285) + '): windows are about 15 min shorter today.');
     if (warn.length){ note.hidden = false; note.textContent = warn.join(' '); }
-    if (later) $('lbl').textContent += ' \u00b7 Later mode';
+    if (later && !flying) $('lbl').textContent += ' \u00b7 Later mode';
     if (OFF) $('lbl').textContent += ' \u00b7 Eastern time';
   }
   load();
   try { $('exp').checked = localStorage.getItem('sched-exp') === '1'; } catch(e){}
   $('mode').value = later ? 'later' : 'steady';
   $('mode').addEventListener('change', function(){ setMode($('mode').value); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({mode: $('mode').value})}).catch(function(){}); });
+  markFlight();
+  $('flight').addEventListener('change', function(){ var f = $('flight').value; setFlight(f === 'today' ? DAY : f === 'tomorrow' ? tomorrow() : ''); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({flight: flightDay})}).catch(function(){}); });
   markEarly();
   EB.forEach(function(x){ x.addEventListener('change', function(){ setEarly(x.checked ? DAY + '|' + x.value : ''); if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({early: earlyDay})}).catch(function(){}); }); });
   $('exp').addEventListener('change', function(){ try { localStorage.setItem('sched-exp', $('exp').checked ? '1' : '0'); } catch(e){} if (CODE) fetch(setUrl(), {method: 'PATCH', body: JSON.stringify({exp: $('exp').checked})}).catch(function(){}); render(); });
